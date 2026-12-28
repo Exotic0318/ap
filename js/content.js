@@ -1,0 +1,21 @@
+// Loads the question files. The home page only needs core.json, the rest follows in the background.
+export let core = null, extra = null;
+export const topics = new Map(), items = new Map(), byTopic = new Map(), lessons = [];
+export const NAMES = { calc: "Calc AB", macro: "Macro", psych: "Psych" };
+const get = (f) => fetch("data/" + f).then((r) => { if (!r.ok) throw new Error(f + " " + r.status); return r.json(); });
+let rest = null;
+export async function loadCore() {
+  core = await get("core.json");
+  core.topics.forEach((t) => topics.set(t.id, t));
+}
+export function ready() {
+  return (rest ||= Promise.all([get("extra.json").then((x) => (extra = x)),
+    ...["calc", "macro", "psych"].map((s) => get("lessons-" + s + ".json").then((l) => lessons.push(...l))),
+    ...core.files.map((f) => get(f).then((l) => l.forEach((q) => { items.set(q.id, q); if (!byTopic.has(q.topic)) byTopic.set(q.topic, []); byTopic.get(q.topic).push(q); })))])
+    .catch((e) => { rest = null; throw e; }));
+}
+const num = (no) => parseFloat(no);
+// has the class reached this topic yet
+export const reached = (t) => num(t.no) <= (core.at[t.subject] ?? 99);
+export const ofSubject = (s) => core.topics.filter((t) => t.subject === s);
+export const lessonsOf = (id) => lessons.filter((l) => l.topic === id);

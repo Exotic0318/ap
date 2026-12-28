@@ -1,0 +1,150 @@
+// Practice (answer, see why, next) and mock (answer everything, then see the result) use the same screen.
+import { add, set, kv, last, events } from "./store.js";
+import { items, topics, NAMES, lessonsOf } from "./content.js";
+import { shuffle } from "./stats.js";
+import { fit, text, paras, lines, fig, graph, drawGraphs, esc } from "./draw.js";
+import { page, app, $, $$, on, go, onLeave, mins } from "./ui.js";
+import { icon } from "./icons.js";
+import { checkAnswer, mountInput } from "./mathinput.js";
+
+const LT = "ABCDE", MIST = ["Did not know it", "Mixed up two ideas", "Read too fast", "Calculation slip"];
+const calcQ = (q) => q.topic.startsWith("calc");
+const subj = (q) => q.topic.split("-")[0];
+let run = null, slot = "run", t0 = 0, open = false;
+
+export function startRun(list, { mode = "topic", title = "Practice", back = "#/", minutes = 0, test = "" } = {}) {
+  if (!list.length) return;
+  slot = mode === "mock" ? "mock" : "run";
+  run = { id: Date.now().toString(36), mode, title, back, test, i: 0, left: minutes * 60, total: minutes * 60, done: false,
+    qs: list.map((q) => ({ id: q.id, ord: q.choices ? (calcQ(q) || q.keep ? q.choices.map((_, i) => i) : shuffle(q.choices.map((_, i) => i))) : null, pick: null, ok: null, secs: 0, flag: 0, steps: q.steps ? {} : null })) };
+  save(); go("#/" + slot + "/go");
+}
+const save = () => set(slot, run);
+// a saved round is only good while all its questions still exist
+export const saved = (s) => { const r = kv[s]; return r && !r.done && r.qs.every((x) => items.has(x.id)) ? r : null; };
+export function resume(s) { run = kv[s]; slot = s; if (!run || !run.qs.every((x) => items.has(x.id))) return go("#/"); run.done && s === "mock" ? result() : draw(); }
+export const stop = (s) => set(s, null);
+
+const answered = (a) => a.ok !== null || (run.mode === "mock" && a.pick !== null);
+const clock = () => { const n = Date.now(), s = Math.min(300, (n - t0) / 1000); t0 = n; const a = run.qs[run.i]; if (a && a.ok === null) a.secs += s; };
+
+function draw() {
+  const a = run.qs[run.i], q = items.get(a.id), c = calcQ(q), mock = run.mode === "mock" && !run.done, shown = a.ok !== null, frq = q.type === "frq";
+  open = false; t0 = Date.now();
+  const n = run.qs.length, doneN = run.qs.filter(answered).length;
+  const left = `<div class="qs"><div class="tag" data-s="${subj(q)}">${NAMES[subj(q)]} <span>${esc(topics.get(q.topic).title)}</span></div>
+    ${q.title ? `<h2>${esc(q.title)}</h2>` : ""}<div class="stem">${paras(q.stem, c)}</div>${fig(q.fig)}${graph(q.graph)}${q.calc ? `<p class="m s">Calculator allowed</p>` : ""}${shown && q.after ? fig(q.after) : ""}</div>`;
+  page(`<header class="top"><button class="ib" id="x" aria-label="Close">${icon("x")}</button><div class="pr" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${doneN}"><i style="width:${(doneN / n) * 100}%"></i></div>
+    ${mock ? `<button class="ib wide" id="grid" aria-label="All questions">${icon("layout-grid")}<b>${run.i + 1}/${n}</b></button><b id="time" class="time">${mins(run.left)}</b>` : `<b class="time">${run.i + 1}/${n}</b>`}</header>
+    <main class="qa two">${left}<div class="as">${frq ? "" : opts(q, a, mock)}</div></main><footer class="ft" id="ft"></footer>`, { kind: "quiz" });
+  frq ? steps(q, a) : foot(q, a, mock);
+  on("#x", () => { clock(); save(); go(run.back); });
+  on("#grid", grid);
+  onLeave(() => { removeEventListener("keydown", keys); clearInterval(tick); clock(); save(); });
+  addEventListener("keydown", keys);
+  let tick = 0; if (mock) tick = setInterval(() => { if (document.hidden) return; run.left--; const el = $("#time"); if (el) el.textContent = mins(Math.max(0, run.left)); if (run.left % 5 === 0) save(); if (run.left <= 0) { clearInterval(tick); finishMock(); } }, 1000);
+}
+
+function opts(q, a, mock) {
+  const c = calcQ(q), shown = a.ok !== null;
+  return a.ord.map((k, i) => { const o = q.choices[k], cls = shown ? (o.ok ? "ok" : a.pick === k ? "no" : "") : a.pick === k ? "pick" : "";
+    const why = shown && o.why && (o.ok || a.pick === k || open);
+    return `<button class="o ch ${cls}" data-k="${k}"${shown ? " disabled" : ""}><b>${shown && o.ok ? icon("check") : shown && a.pick === k ? icon("x") : LT[i]}</b><span>${text(o.text, c)}${graph(o.graph, true)}${why ? `<em>${text(o.why, c)}</em>` : ""}</span></button>`; }).join("")
+    + (shown && !mock ? `<div class="aft">${a.ok ? "" : `<div class="mis" role="group" aria-label="What went wrong"><span class="m s">What went wrong?</span>${MIST.map((m, i) => `<button class="chip${a.mis === i ? " on" : ""}" data-m="${i}">${m}</button>`).join("")}</div>`}
+      <div class="lk">${q.choices.filter((o) => o.why).length > 2 && !open ? `<button class="tb" id="all">${icon("eye")}Every reason</button>` : ""}${q.solution && calcQ(q) ? `<button class="tb" id="sol">${icon("pen-line")}Full solution</button>` : ""}${lessonsOf(q.topic).length ? `<button class="tb" id="les">${icon("book-open")}Lesson</button>` : ""}</div><div id="solb"></div></div>` : "");
+}
+function foot(q, a, mock) {
+  const shown = a.ok !== null, lastQ = run.i === run.qs.length - 1, ft = $("#ft"); if (!ft) return;
+  const prev = `<button class="ib" id="pv" aria-label="Previous"${run.i ? "" : " disabled"}>${icon("arrow-left")}</button>`;
+  ft.className = "ft" + (shown && !run.done ? (a.ok ? " ok" : " no") : "");
+  if (mock) ft.innerHTML = `${prev}<button class="ib wide${a.flag ? " on" : ""}" id="fl" aria-pressed="${!!a.flag}">${icon("flag")}<span>Flag</span></button><button class="go ch" id="nx">${lastQ ? "Finish" : "Next"}</button>`;
+  else if (shown) ft.innerHTML = `${prev}<b class="st">${a.ok ? "Right" : "Not this one"}</b><button class="go ch" id="nx">${lastQ ? "Finish" : "Next"}</button>`;
+  else ft.innerHTML = `${prev}${q.hint ? `<button class="ib wide" id="hi">${icon("lightbulb")}<span>Hint</span></button>` : `<span></span>`}<div class="two-b"><button class="ch b2" id="ns"${a.pick === null ? " disabled" : ""}>Not sure</button><button class="go ch" id="su"${a.pick === null ? " disabled" : ""}>Sure</button></div>`;
+  on("#pv", () => move(-1)); on("#nx", next); on("#su", () => check(2)); on("#ns", () => check(1));
+  on("#fl", () => { a.flag = a.flag ? 0 : 1; save(); foot(q, a, mock); });
+  on("#hi", (b) => { a.hint = 1; const d = document.createElement("p"); d.className = "tip"; d.innerHTML = text(q.hint, calcQ(q)); $(".qs").append(d); b.disabled = true; });
+  bind(q, a, mock);
+}
+function bind(q, a, mock) {
+  $$(".o", app).forEach((b) => (b.onclick = () => { if (a.ok !== null) return; const k = +b.dataset.k; a.pick = mock && a.pick === k ? null : k; save(); $$(".o", app).forEach((z) => z.classList.toggle("pick", +z.dataset.k === a.pick)); $$("#su,#ns").forEach((z) => (z.disabled = a.pick === null)); }));
+  on(".chip", (b) => { a.mis = +b.dataset.m; save(); add({ kind: "mistake", ref: a.ev, item: q.id, mistake: a.mis }); $$(".chip").forEach((z) => z.classList.toggle("on", z === b)); });
+  on("#all", () => { open = true; redo(q, a, mock); });
+  on("#sol", (b) => { $("#solb").innerHTML = `<div class="sol">${lines(q.solution, true)}</div>`; fit(app); b.remove(); });
+  on("#les", () => { clock(); save(); sessionStorage.setItem("lessonBack", "#/" + slot + "/go"); go("#/lesson/" + lessonsOf(q.topic)[0].id); });
+}
+function redo(q, a, mock) { $(".as").innerHTML = opts(q, a, mock); drawGraphs(app); foot(q, a, mock); }
+function log(q, a, extra) { return add({ item: q.id, skill: q.topic, subject: subj(q), answer: a.pick, ok: !!a.ok, seconds: Math.round(a.secs), confidence: a.conf ?? null, mode: run.mode, run: run.id, ...(a.hint ? { hint: 1 } : {}), ...extra }).id; }
+function check(conf) {
+  const a = run.qs[run.i], q = items.get(a.id); if (a.pick === null || a.ok !== null) return;
+  clock(); a.conf = conf; a.ok = !!q.choices[a.pick].ok; a.ev = log(q, a); save();
+  if (q.after) return draw();
+  redo(q, a, false); $(".pr i").style.width = (run.qs.filter(answered).length / run.qs.length) * 100 + "%";
+  $$(".o.ok,.o.no").forEach((b) => b.classList.add("now"));
+}
+function move(d) { const i = run.i + d; if (i < 0 || i >= run.qs.length) return; clock(); run.i = i; save(); draw(); }
+function next() {
+  if (run.i < run.qs.length - 1) return move(1);
+  clock(); if (run.mode === "mock" && !run.done) return grid();
+  const miss = run.qs.findIndex((a) => a.ok === null); if (miss >= 0 && !run.done) { run.i = miss; save(); return draw(); }
+  run.done = true; save(); result();
+}
+function keys(e) {
+  if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+  const a = run.qs[run.i], i = "abcde".indexOf(e.key.toLowerCase());
+  if (e.key === "ArrowLeft") return move(-1);
+  if (e.key === "ArrowRight") { if (a.ok !== null || run.mode === "mock") move(1); return; }
+  if (i >= 0 && a.ord && i < a.ord.length && a.ok === null) { $$(".o", app)[i].click(); return; }
+  if (e.key === "Enter" && !(e.target.tagName === "BUTTON" && !e.target.classList.contains("o"))) { e.preventDefault(); const b = $("#nx") || $("#su") || $("#ck"); if (b && !b.disabled) b.click(); }
+}
+
+// ---------- mock ----------
+function grid() {
+  clock(); const none = run.qs.filter((a) => a.pick === null).length, d = document.createElement("dialog"); d.className = "sheet";
+  d.innerHTML = `<h2>${none ? `${none} not answered` : "All answered"}</h2><div class="nums">${run.qs.map((a, i) => `<button data-i="${i}" class="${a.pick !== null ? "d" : ""}${i === run.i ? " on" : ""}${a.flag ? " f" : ""}" aria-label="Question ${i + 1}${a.pick !== null ? ", answered" : ""}${a.flag ? ", flagged" : ""}">${i + 1}</button>`).join("")}</div><div class="row"><button class="ch b2" id="bk">Go back</button><button class="go ch" id="fin">Finish the mock</button></div>`;
+  document.body.append(d); d.showModal(); d.onclose = () => d.remove();
+  d.onclick = (e) => { const b = e.target.closest("button"); if (!b) return e.target === d && d.close(); d.close(); if (b.id === "fin") finishMock(); else if (b.dataset.i) { run.i = +b.dataset.i; save(); draw(); } };
+}
+function finishMock() {
+  if (run.done) return; clock(); let right = 0;
+  for (const a of run.qs) { const q = items.get(a.id); if (a.pick === null) continue; a.ok = !!q.choices[a.pick].ok; if (a.ok) right++; a.ev = log(q, a); }   // empty ones are not saved as wrong
+  run.done = true; run.i = 0; add({ kind: "mock", run: run.id, title: run.title, test: run.test, right, of: run.qs.length, seconds: run.total - Math.max(0, run.left) }); save(); result();
+}
+function result() {
+  const n = run.qs.length, right = run.qs.filter((a) => a.ok).length, by = {}, mock = run.mode === "mock";
+  run.qs.forEach((a) => { const t = items.get(a.id).topic; by[t] = by[t] || [0, 0]; by[t][1]++; if (a.ok) by[t][0]++; });
+  const best = mock ? Math.max(...events.filter((e) => e.kind === "mock" && e.test === run.test).map((e) => e.right / e.of)) : 0;
+  page(`<main class="pg res"><section class="big"><h1>${right} of ${n}</h1><p>${mock ? `${mins(run.total - Math.max(0, run.left))} used. Best ${Math.round(best * 100)}%.` : right === n ? "Every one right." : `${n - right} to see again.`}</p>
+    <div class="row"><a class="go ch" href="${run.back}">Done</a>${right < n ? `<button class="ch b2" id="again">Repeat these ${n - right}</button>` : ""}</div>
+    <div class="bars">${Object.entries(by).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]).map(([t, [r, k]]) => `<a href="#/topic/${t}"><span>${esc(topics.get(t).title)}</span><i class="meter"><i style="width:${(r / k) * 100}%"></i></i><b>${r}/${k}</b></a>`).join("")}</div></section>
+    <section class="rev">${run.qs.map((a, i) => { const q = items.get(a.id); return `<button class="ch rv ${a.ok ? "ok" : a.pick === null && !q.steps ? "" : "no"}" data-i="${i}"><b>${i + 1}</b><span>${text([].concat(q.stem)[0], calcQ(q))}</span></button>`; }).join("")}</section></main>`, { kind: "res" });
+  on("#again", () => startRun(run.qs.filter((a) => !a.ok).map((a) => items.get(a.id)), { mode: "topic", title: "Again", back: run.back }));
+  on(".rv", (b) => { run.i = +b.dataset.i; run.qs.forEach((a) => { if (a.ok === null) a.ok = false; }); draw(); });
+}
+
+// ---------- written questions, one part at a time ----------
+const toNum = (s) => { let x = String(s).replace(/[−–]/g, "-").replace(/[$,%\s]/g, ""); const f = x.match(/^(-?[\d.]+)\/([\d.]+)$/); return f ? f[1] / f[2] : parseFloat(x); };
+function steps(q, a) {
+  const c = calcQ(q), only = run.mode === "today" ? 1 : q.steps.length, host = $(".as"), at = Object.keys(a.steps).length;
+  host.innerHTML = q.steps.slice(0, Math.min(only, at + 1)).map((s, i) => { const d = a.steps[i]; return `<section class="part"><h3>${esc(s.label || `Part ${LT[i] ? LT[i].toLowerCase() : i + 1}`)}</h3><div class="stem">${paras(s.prompt, c)}</div>${d ? "" : `<div class="in"></div>`}
+    ${d ? `${d.typed ? `<p class="m">Your answer <b class="${d.hit === false ? "nt" : "yt"}">${esc(d.typed)}</b></p>` : ""}<div class="sol">${lines(s.solution, c)}${s.fig ? fig(s.fig) : ""}</div><div class="pts">${s.points.map((p, k) => `<label><input type="checkbox" data-s="${i}" data-p="${k}"${d.pts[k] ? " checked" : ""}><span>${text(p, c)}</span></label>`).join("")}</div>` : ""}</section>`; }).join("");
+  drawGraphs(app);
+  const s = q.steps[at], more = at < only, ft = $("#ft"), prev = `<button class="ib" id="pv" aria-label="Previous"${run.i ? "" : " disabled"}>${icon("arrow-left")}</button>`;
+  const got = () => { let g = 0, of = 0; Object.values(a.steps).forEach((d) => d.pts.forEach((p) => { of++; if (p) g++; })); return [g, of]; };
+  if (more) {
+    const box = $$(".in", app).pop(), typed = s.num !== undefined || (s.expected && !(s.expected.text && [].concat(s.expected.text).every((w) => w.length > 40))); let read = () => "";
+    if (typed && c) { const m = mountInput({ root: box, placeholder: "Your answer" }); read = () => m.input.value; }
+    else if (typed) { box.innerHTML = `<label class="num"><input inputmode="decimal" autocomplete="off" aria-label="Your answer"><span>${esc(s.unit || "")}</span></label>`; read = () => $("input", box).value; }
+    else box.innerHTML = `<p class="m">Write it on paper first.</p>`;
+    ft.innerHTML = `${prev}<span></span><button class="go ch" id="ck">${typed ? "Check" : "Show the answer"}</button>`;
+    const go1 = () => { const v = read().trim(); let hit = null; if (v) hit = s.num !== undefined ? Math.abs(toNum(v) - s.num) <= 0.06 : checkAnswer(v, s.expected).ok; if (hit === false && s.expected?.text) hit = null;   // words can be right in many ways, compare them yourself
+      a.steps[at] = { typed: v, hit, pts: s.points.map(() => (hit === true ? 1 : 0)) }; clock(); save(); steps(q, a); $$(".part", app)[at].scrollIntoView({ block: "start" }); };
+    on("#ck", go1); $$("input", box).forEach((i) => (i.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go1(); } }));
+  } else {
+    const lastQ = run.i === run.qs.length - 1; ft.innerHTML = `${prev}<b class="st" id="pt">${got().join(" of ")} points</b><button class="go ch" id="nx">${lastQ ? "Finish" : "Next"}</button>`;
+    const close = () => { if (a.ok === null) { const [g, of] = got(); a.ok = g / of >= 0.7; a.ev = log(q, a, { got: g, of, answer: null }); save(); } };
+    on("#nx", () => { close(); next(); });
+  }
+  on("#pv", () => move(-1));
+  $$(".pts input", app).forEach((x) => { x.disabled = a.ok !== null; x.onchange = () => { a.steps[x.dataset.s].pts[x.dataset.p] = x.checked ? 1 : 0; save(); const p = $("#pt"); if (p) p.textContent = got().join(" of ") + " points"; }; });
+}
+export { last };
