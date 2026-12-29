@@ -22,4 +22,15 @@ try {
   await route();
   ready().then(() => { const n = importHere(); if (n) { toast(`${n} old answers moved here`); if (!location.hash.split("/")[1]) home(); } }).catch(() => {});
 } catch (e) { console.error(e); app.innerHTML = `<main class="pg"><h1>This did not load</h1><p>Check your internet and open the page again.</p></main>`; }
-if ("serviceWorker" in navigator && !/^(localhost|127)/.test(location.hostname) || new URLSearchParams(location.search).has("sw")) navigator.serviceWorker?.register("sw.js");
+if ("serviceWorker" in navigator && !/^(localhost|127)/.test(location.hostname) || new URLSearchParams(location.search).has("sw")) worker();
+// A new version saves itself in the background. The page then opens again by itself, but never during a question.
+async function worker() {
+  const sw = navigator.serviceWorker; if (!sw) return;
+  let had = !!sw.controller, fresh = false;
+  const busy = () => document.body.className.includes("quiz") || document.querySelector("dialog[open]") || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
+  const take = () => { if (fresh && !busy()) { fresh = false; location.reload(); } };
+  sw.addEventListener("controllerchange", () => { if (had) { fresh = true; take(); } had = true; });
+  addEventListener("hashchange", () => setTimeout(take, 50));
+  const reg = await sw.register("sw.js").catch(() => null);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { take(); reg?.update().catch(() => {}); } });
+}

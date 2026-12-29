@@ -7,6 +7,7 @@ export const app = $("#app");
 // Inside Kuzgun the site runs in a frame. Its menu moves to the top, and Kuzgun hides its own menu during a question.
 const inside = window !== window.parent;
 if (inside) document.documentElement.classList.add("in");
+if (inside && window.name === "full") document.documentElement.classList.add("full");
 let clean = null;
 export const onLeave = (f) => (clean = f);
 export const go = (hash) => { if (location.hash === hash) dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = hash; };
