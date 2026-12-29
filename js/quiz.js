@@ -29,7 +29,8 @@ export const stop = (s) => set(s, null);
 
 const answered = (a) => a.ok !== null || (run.mode === "mock" && a.pick !== null);
 // The pad starts open for Calc on a big screen. After that it stays the way you left it, for each class.
-const padOn = (s) => kv.pad?.[s] ?? (s === "calc" && innerWidth >= 900);
+// The pad starts closed on every question. A question you opened it on keeps it open when you come back.
+const padOpen = new Set();
 let full = null;
 export function quitCalc() { const c = closeCalc(); if (c) $("#ca")?.setAttribute("aria-pressed", "false"); return c; }
 function tools(s, k) {
@@ -38,8 +39,8 @@ function tools(s, k) {
   const calc = () => { full = s === "calc"; openCalc(full, document.body, () => $("#ca")?.setAttribute("aria-pressed", "false")); $("#ca").setAttribute("aria-pressed", "true"); };
   if (calcOpen()) full !== (s === "calc") ? calc() : $("#ca").setAttribute("aria-pressed", "true");
   on("#ca", () => { quitCalc() || calc(); });
-  if (padOn(s)) pad(true);
-  on("#pa", () => { const yes = !padOn(s); set("pad", { ...kv.pad, [s]: yes }); pad(yes); if (yes) host.scrollIntoView({ block: "nearest" }); });
+  if (padOpen.has(k)) pad(true);
+  on("#pa", () => { const yes = !padOpen.has(k); yes ? padOpen.add(k) : padOpen.delete(k); pad(yes); if (yes) host.scrollIntoView({ block: "nearest" }); });
 }
 const clock = () => { const n = Date.now(), s = Math.min(300, (n - t0) / 1000); t0 = n; const a = run.qs[run.i]; if (a && a.ok === null && !run.done) a.secs += s; };
 
