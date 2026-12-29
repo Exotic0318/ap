@@ -6,7 +6,7 @@ import { resume } from "./quiz.js";
 import { importHere } from "./import.js";
 import { app, toast, go } from "./ui.js";
 
-const ROUTES = { learn: P.learn, topic: P.topic, lesson: P.lesson, cards: P.cards, formulas: () => P.formulas(), lab: () => P.lab(), mock: (x) => (x ? resume("mock") : P.mock()), run: () => resume("run"), history: () => P.history() };
+const ROUTES = { learn: P.learn, topic: P.topic, lesson: P.lesson, read: P.read, cards: P.cards, formulas: () => P.formulas(), lab: () => P.lab(), mock: (x) => (x ? resume("mock") : P.mock()), run: () => resume("run"), history: () => P.history() };
 let turn = 0;
 async function route() {
   const [, name, arg] = location.hash.split("/"), mine = ++turn;

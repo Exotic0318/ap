@@ -3,7 +3,7 @@ import { kv, set, events, add, backup, merge } from "./store.js";
 import { core, extra, topics, items, byTopic, lessons, NAMES, ofSubject, reached, lessonsOf } from "./content.js";
 import { skills, recent, freshest, shuffle, wrongIds, streak, day, daysTo, hardMix } from "./stats.js";
 import { text, paras, lines, fig, graph, mathLines, adas, esc, table } from "./draw.js";
-import { page, on, $, $$, app, go, mins, toast, dateText } from "./ui.js";
+import { page, on, onLeave, $, $$, app, go, mins, toast, dateText } from "./ui.js";
 import { startRun, saved, resume } from "./quiz.js";
 import { importOld } from "./import.js";
 import { icon } from "./icons.js";
@@ -16,7 +16,7 @@ const doneLesson = (id) => events.some((e) => e.kind === "lesson" && e.lesson ==
 export function learn(sub = kv.learn || "calc") {
   if (!NAMES[sub]) sub = "calc"; if (kv.learn !== sub) set("learn", sub);
   const S = skills(), l = ofSubject(sub), units = [...new Set(l.map((t) => t.unit))], bad = wrongIds(sub).length;
-  const more = { calc: `<a class="ch b2" href="#/formulas">${icon("sigma")}Formulas</a>`, macro: `<a class="ch b2" href="#/lab">${icon("flask-conical")}Graph lab</a><button class="ch b2" id="ev">Which curve moves</button>`, psych: "" }[sub];
+  const more = { calc: `<a class="ch b2" href="#/formulas">${icon("sigma")}Formulas</a>`, macro: `<a class="ch b2" href="#/read/macro">${icon("book-open")}Read it all</a><a class="ch b2" href="#/lab">${icon("flask-conical")}Graph lab</a><button class="ch b2" id="ev">Which curve moves</button>`, psych: "" }[sub];
   const cards = deck(sub).length;
   const uname = (u) => (sub === "calc" ? core.units[u] : sub === "macro" ? ["", "Basic economic concepts", "Indicators and the business cycle", "National income and price"][u] : ["Research methods", "", "Cognition", "Development and learning"][u]);
   page(`<main class="pg" data-s="${sub}"><div class="tabs" role="group" aria-label="Class">${Object.entries(NAMES).map(([k, n]) => `<a href="#/learn/${k}" data-s="${k}"${k === sub ? ' aria-current="true"' : ""}>${n}</a>`).join("")}</div>${finder(sub)}
@@ -38,27 +38,42 @@ export function topic(id) {
 }
 
 // ---------- lesson ----------
+const block = (b, i, c) => { let h = b.h ? `<h2>${text(b.h, c)}</h2>` : "";
+  if (b.p) h += paras(b.p, c); if (b.list && b.list.length) h += `<ul>${b.list.map((x) => `<li>${text(x, c)}</li>`).join("")}</ul>`;
+  if (b.term) h += `<h3>${text(b.term, c)}${b.tr ? ` <em lang="tr">${esc(b.tr)}</em>` : ""}</h3><p>${text(b.def, c)}</p>`;
+  if (b.rule) h += `<h3>${text(b.rule, c)}</h3>${mathLines(b.math)}${b.note ? `<p>${text(b.note, c)}</p>` : ""}`; else if (b.math) h += mathLines(b.math);
+  if (b.note && !b.rule) h += `<p class="m">${text(b.note, c)}</p>`; if (b.quote) h += [].concat(b.quote).map((x) => `<p class="quote">${text(x, c)}</p>`).join("");
+  if (b.watch) h += `<h3>${icon("lightbulb")}Watch out</h3><p>${text(b.watch, c)}</p>`;
+  h += fig(b.fig || (b.oldfig && { oldfig: b.oldfig })) + graph(b.graph);
+  if (b.steps) h += `<ol>${b.steps.map((x) => `<li>${lines([x], c).replace(/^<p>|<\/p>$/g, "")}</li>`).join("")}</ol>`;
+  if (b.q || b.options) h += `<h3>${text(b.q, c)}</h3><div class="ck" data-i="${i}">${b.options.map((o, k) => `<button class="o ch" data-k="${k}"><b>${"ABCDE"[k]}</b><span>${text(o, c)}</span></button>`).join("")}</div>`;
+  return `<section data-b="${i}" class="bl${b.watch ? " watch" : ""}${b.term ? " term" : ""}${b.options ? " chk" : ""}">${h}</section>`; };
+const checks = (find, c) => on(".ck .o", (b) => { const w = b.closest(".ck"), x = find(w.dataset.i), k = +b.dataset.k; if (w.dataset.d) return; w.dataset.d = 1;
+    $$(".o", w).forEach((z, j) => { z.disabled = true; if (j === x.right) z.classList.add("ok"); else if (j === k) z.classList.add("no"); });
+    const why = x.whys ? (k === x.right ? x.whys[k] : x.whys[k] + " " + x.whys[x.right]) : x.why; if (why) w.insertAdjacentHTML("beforeend", `<p class="why">${text(why, c)}</p>`); });
 export function lesson(id) {
   const l = lessons.find((x) => x.id === id); if (!l) return go("#/learn");
   const t = topics.get(l.topic), c = t.subject === "calc", from = sessionStorage.getItem("lessonBack"); sessionStorage.removeItem("lessonBack");
-  const b1 = (b, i) => { let h = b.h ? `<h2>${text(b.h, c)}</h2>` : "";
-    if (b.p) h += paras(b.p, c); if (b.list && b.list.length) h += `<ul>${b.list.map((x) => `<li>${text(x, c)}</li>`).join("")}</ul>`;
-    if (b.term) h += `<h3>${text(b.term, c)}${b.tr ? ` <em lang="tr">${esc(b.tr)}</em>` : ""}</h3><p>${text(b.def, c)}</p>`;
-    if (b.rule) h += `<h3>${text(b.rule, c)}</h3>${mathLines(b.math)}${b.note ? `<p>${text(b.note, c)}</p>` : ""}`; else if (b.math) h += mathLines(b.math);
-    if (b.note && !b.rule) h += `<p class="m">${text(b.note, c)}</p>`; if (b.quote) h += [].concat(b.quote).map((x) => `<p class="quote">${text(x, c)}</p>`).join("");
-    if (b.watch) h += `<h3>${icon("lightbulb")}Watch out</h3><p>${text(b.watch, c)}</p>`;
-    h += fig(b.fig || (b.oldfig && { oldfig: b.oldfig })) + graph(b.graph);
-    if (b.steps) h += `<ol>${b.steps.map((x) => `<li>${lines([x], c).replace(/^<p>|<\/p>$/g, "")}</li>`).join("")}</ol>`;
-    if (b.q || b.options) h += `<h3>${text(b.q, c)}</h3><div class="ck" data-i="${i}">${b.options.map((o, k) => `<button class="o ch" data-k="${k}"><b>${"ABCDE"[k]}</b><span>${text(o, c)}</span></button>`).join("")}</div>`;
-    return `<section data-b="${i}" class="bl${b.watch ? " watch" : ""}${b.term ? " term" : ""}${b.options ? " chk" : ""}">${h}</section>`; };
-  page(`<main class="pg les" data-s="${t.subject}"><a class="tb" id="bk" href="${from || "#/topic/" + t.id}">${icon("arrow-left")}${from ? "Back to the question" : `${NAMES[t.subject]} ${esc(t.no)}`}</a><h1>${esc(l.title || t.title)}</h1><div class="flow">${l.blocks.map(b1).join("")}</div>
+  page(`<main class="pg les" data-s="${t.subject}"><a class="tb" id="bk" href="${from || "#/topic/" + t.id}">${icon("arrow-left")}${from ? "Back to the question" : `${NAMES[t.subject]} ${esc(t.no)}`}</a><h1>${esc(l.title || t.title)}</h1><div class="flow">${l.blocks.map((b, i) => block(b, i, c)).join("")}</div>
     <div class="row end"><button class="go ch" id="dn">${from ? "Back to the question" : "Practice this"}</button></div></main>`, { menu: "Learn" });
   const spot = sessionStorage.getItem("lessonAt"); sessionStorage.removeItem("lessonAt");
   if (spot) { const el = $(`[data-b="${spot}"]`); if (el) { el.classList.add("here"); el.scrollIntoView({ block: "center" }); } }
-  on(".ck .o", (b) => { const w = b.closest(".ck"), x = l.blocks[+w.dataset.i], k = +b.dataset.k; if (w.dataset.d) return; w.dataset.d = 1;
-    $$(".o", w).forEach((z, j) => { z.disabled = true; if (j === x.right) z.classList.add("ok"); else if (j === k) z.classList.add("no"); });
-    const why = x.whys ? (k === x.right ? x.whys[k] : x.whys[k] + " " + x.whys[x.right]) : x.why; if (why) w.insertAdjacentHTML("beforeend", `<p class="why">${text(why, c)}</p>`); });
+  checks((i) => l.blocks[+i], c);
   on("#dn", () => { if (!doneLesson(id)) add({ kind: "lesson", lesson: id, skill: t.id, subject: t.subject }); from ? go(from) : startRun(freshest((byTopic.get(t.id) || []).filter((q) => q.type === "mcq")).slice(0, 10), { title: t.title, back: "#/topic/" + t.id }); });
+}
+
+// ---------- every lesson of a class on one page ----------
+export function read(sub) {
+  if (!NAMES[sub]) return go("#/learn");
+  const c = sub === "calc", l = ofSubject(sub).filter((t) => reached(t) && lessonsOf(t.id).length), all = [];
+  const one = (b) => block(b, all.push(b) - 1, c);
+  page(`<main class="pg les read" data-s="${sub}"><a class="tb" href="#/learn/${sub}">${icon("arrow-left")}${NAMES[sub]}</a><h1>Read it all</h1>
+    <div class="row jump">${l.map((t) => `<button class="ch b2" data-t="${t.id}" aria-label="${esc(t.no + " " + t.title)}"${kv["read-" + sub] === t.id ? ' aria-current="true"' : ""}>${esc(t.no)}</button>`).join("")}</div>
+    ${l.map((t) => `<section class="unit" id="r-${t.id}"><h2>${esc(t.no)} ${esc(t.title)}</h2>${lessonsOf(t.id).map((x) => `<div class="flow">${x.blocks.map(one).join("")}</div>`).join("")}<button class="tb up">${icon("arrow-up")}All topics</button></section>`).join("")}</main>`, { menu: "Learn" });
+  on("[data-t]", (b) => document.getElementById("r-" + b.dataset.t).scrollIntoView()); on(".up", () => scrollTo(0, 0)); checks((i) => all[+i], c);
+  // the topic you read last is marked in the list
+  const eye = new IntersectionObserver((l) => l.forEach((e) => { if (!e.isIntersecting || scrollY < 200) return; const id = e.target.id.slice(2); set("read-" + sub, id); $$("[data-t]").forEach((b) => (b.dataset.t === id ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current"))); }), { rootMargin: "-40% 0px -59% 0px" });
+  $$(".read .unit").forEach((e) => eye.observe(e)); onLeave(() => eye.disconnect());
 }
 
 // ---------- term cards ----------
