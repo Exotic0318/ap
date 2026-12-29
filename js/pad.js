@@ -55,14 +55,18 @@ box.addEventListener("click", (e) => {
 // ---------- trackpad ----------
 // While you draw, taps on the trackpad must not click things on the page.
 const shield = document.createElement("div"); shield.className = "shield"; for (const n of ["pointerdown", "click", "wheel", "contextmenu"]) shield.addEventListener(n, (e) => e.preventDefault(), { passive: false });
-const link = () => new Promise((ok) => { let w; try { w = new WebSocket("ws://127.0.0.1:" + PORT); } catch { return ok(null); } const t = setTimeout(() => { w.close(); ok(null); }, 1500); w.onopen = () => { clearTimeout(t); ok(w); }; w.onerror = () => { clearTimeout(t); ok(null); }; });
+// Chrome asks once if this site may talk to apps on this Mac. The first try waits for that answer.
+const allowed = async () => { for (const name of ["loopback-network", "local-network-access"]) try { return (await navigator.permissions.query({ name })).state; } catch { /* an older browser */ } return "granted"; };
+const link = (ms = 1500) => new Promise((ok) => { let w; try { w = new WebSocket("ws://127.0.0.1:" + PORT); } catch { return ok(null); } const t = setTimeout(() => { w.close(); ok(null); }, ms); w.onopen = () => { clearTimeout(t); ok(w); }; w.onerror = () => { clearTimeout(t); ok(null); }; });
 function look(state) {
   const b = box.querySelector("[data-act=tp]"); b.classList.toggle("on", !!state); b.setAttribute("aria-pressed", !!state); b.disabled = state === "wait";
   box.classList.toggle("tpad", state === "on"); state === "on" ? document.body.append(shield) : shield.remove(); box.querySelector(".tpn").hidden = state !== "on"; mark.className = "tpm"; fit();
 }
 async function startTrackpad() {
   const me = (tp = { ws: null }); look("wait");
-  let ws = await link();
+  const ask = await allowed(); if (ask === "prompt") toast("Choose Allow, so the trackpad app can connect");
+  let ws = ask === "denied" ? null : await link(ask === "prompt" ? 60000 : 1500);
+  if (tp === me && (await allowed()) === "denied") { tp = null; look(""); return toast("Allow local network access in the site settings, then try again"); }
   if (!ws && tp === me) { const a = document.createElement("a"); a.href = "appad://start"; a.click(); for (let i = 0; i < 12 && !ws && tp === me; i++) { await wait(600); ws = await link(); } }
   if (tp !== me) return ws?.close();
   if (!ws) { tp = null; look(""); return toast("The trackpad app is not on this Mac"); }
