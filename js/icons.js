@@ -1,5 +1,6 @@
 // Lucide icons (ISC license), kept here so the site works offline.
 const P = {
+  'search': '<path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" />',
   'x': '<path d="M18 6 6 18" /> <path d="m6 6 12 12" />',
   'arrow-left': '<path d="m12 19-7-7 7-7" /> <path d="M19 12H5" />',
   'arrow-right': '<path d="M5 12h14" /> <path d="m12 5 7 7-7 7" />',

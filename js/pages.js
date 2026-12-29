@@ -1,13 +1,14 @@
 // Learn, lessons, cards, formulas, the graph lab, mock setup and history.
 import { kv, set, events, add, backup, merge } from "./store.js";
 import { core, extra, topics, items, byTopic, lessons, NAMES, ofSubject, reached, lessonsOf } from "./content.js";
-import { skills, recent, freshest, shuffle, wrongIds, streak, day, daysTo } from "./stats.js";
+import { skills, recent, freshest, shuffle, wrongIds, streak, day, daysTo, hardMix } from "./stats.js";
 import { text, paras, lines, fig, graph, mathLines, adas, esc, table } from "./draw.js";
 import { page, on, $, $$, app, go, mins, toast, dateText } from "./ui.js";
 import { startRun, saved, resume } from "./quiz.js";
 import { importOld } from "./import.js";
 import { icon } from "./icons.js";
 import { tone } from "./home.js";
+import { finder, wireFinder } from "./finder.js";
 
 const pct = (s) => (recent(s) === null ? "New" : Math.round(recent(s) * 100) + "%");
 const doneLesson = (id) => events.some((e) => e.kind === "lesson" && e.lesson === id);
@@ -18,9 +19,11 @@ export function learn(sub = kv.learn || "calc") {
   const more = { calc: `<a class="ch b2" href="#/formulas">${icon("sigma")}Formulas</a>`, macro: `<a class="ch b2" href="#/lab">${icon("flask-conical")}Graph lab</a><button class="ch b2" id="ev">Which curve moves</button>`, psych: "" }[sub];
   const cards = deck(sub).length;
   const uname = (u) => (sub === "calc" ? core.units[u] : sub === "macro" ? ["", "Basic economic concepts", "Indicators and the business cycle", "National income and price"][u] : ["Research methods", "", "Cognition", "Development and learning"][u]);
-  page(`<main class="pg" data-s="${sub}"><div class="tabs" role="group" aria-label="Class">${Object.entries(NAMES).map(([k, n]) => `<a href="#/learn/${k}" data-s="${k}"${k === sub ? ' aria-current="true"' : ""}>${n}</a>`).join("")}</div>
-    <div class="row">${bad ? `<button class="ch b2 bad" id="wr">My mistakes, ${bad}</button>` : ""}${cards ? `<a class="ch b2" href="#/cards/${sub}">${icon("layers")}Term cards</a>` : ""}${more}</div>
+  page(`<main class="pg" data-s="${sub}"><div class="tabs" role="group" aria-label="Class">${Object.entries(NAMES).map(([k, n]) => `<a href="#/learn/${k}" data-s="${k}"${k === sub ? ' aria-current="true"' : ""}>${n}</a>`).join("")}</div>${finder(sub)}
+    <div class="row"><button class="ch b2" id="hard">Hard mix, every unit so far</button>${bad ? `<button class="ch b2 bad" id="wr">My mistakes, ${bad}</button>` : ""}${cards ? `<a class="ch b2" href="#/cards/${sub}">${icon("layers")}Term cards</a>` : ""}${more}</div>
     ${units.map((u) => `<section class="unit"><h2>${u ? `Unit ${u}. ` : ""}${esc(uname(u))}</h2><div class="list">${l.filter((t) => t.unit === u).map((t) => `<a class="tp${reached(t) ? "" : " off"}" href="#/topic/${t.id}"><b>${esc(t.no)}</b><span>${esc(t.title)}</span><i class="${tone(S.get(t.id))}">${pct(S.get(t.id))}</i></a>`).join("")}</div></section>`).join("")}</main>`, { menu: "Learn" });
+  wireFinder(sub);
+  on("#hard", () => startRun(hardMix(sub), { title: "Hard mix", back: "#/learn/" + sub }));
   on("#wr", () => startRun(wrongIds(sub).slice(0, 20).map((i) => items.get(i)), { mode: "mistakes", title: "My mistakes", back: "#/learn/" + sub }));
   on("#ev", () => startRun(freshest((byTopic.get("macro-3.3") || []).filter((q) => q.id.startsWith("me"))).slice(0, 10), { title: "Which curve moves", back: "#/learn/macro" }));
 }
@@ -47,9 +50,11 @@ export function lesson(id) {
     h += fig(b.fig || (b.oldfig && { oldfig: b.oldfig })) + graph(b.graph);
     if (b.steps) h += `<ol>${b.steps.map((x) => `<li>${lines([x], c).replace(/^<p>|<\/p>$/g, "")}</li>`).join("")}</ol>`;
     if (b.q || b.options) h += `<h3>${text(b.q, c)}</h3><div class="ck" data-i="${i}">${b.options.map((o, k) => `<button class="o ch" data-k="${k}"><b>${"ABCDE"[k]}</b><span>${text(o, c)}</span></button>`).join("")}</div>`;
-    return `<section class="bl${b.watch ? " watch" : ""}${b.term ? " term" : ""}${b.options ? " chk" : ""}">${h}</section>`; };
+    return `<section data-b="${i}" class="bl${b.watch ? " watch" : ""}${b.term ? " term" : ""}${b.options ? " chk" : ""}">${h}</section>`; };
   page(`<main class="pg les" data-s="${t.subject}"><a class="tb" id="bk" href="${from || "#/topic/" + t.id}">${icon("arrow-left")}${from ? "Back to the question" : `${NAMES[t.subject]} ${esc(t.no)}`}</a><h1>${esc(l.title || t.title)}</h1><div class="flow">${l.blocks.map(b1).join("")}</div>
     <div class="row end"><button class="go ch" id="dn">${from ? "Back to the question" : "Practice this"}</button></div></main>`, { menu: "Learn" });
+  const spot = sessionStorage.getItem("lessonAt"); sessionStorage.removeItem("lessonAt");
+  if (spot) { const el = $(`[data-b="${spot}"]`); if (el) { el.classList.add("here"); el.scrollIntoView({ block: "center" }); } }
   on(".ck .o", (b) => { const w = b.closest(".ck"), x = l.blocks[+w.dataset.i], k = +b.dataset.k; if (w.dataset.d) return; w.dataset.d = 1;
     $$(".o", w).forEach((z, j) => { z.disabled = true; if (j === x.right) z.classList.add("ok"); else if (j === k) z.classList.add("no"); });
     const why = x.whys ? (k === x.right ? x.whys[k] : x.whys[k] + " " + x.whys[x.right]) : x.why; if (why) w.insertAdjacentHTML("beforeend", `<p class="why">${text(why, c)}</p>`); });

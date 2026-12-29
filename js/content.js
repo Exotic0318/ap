@@ -1,5 +1,5 @@
 // Loads the question files. The home page only needs core.json, the rest follows in the background.
-export let core = null, extra = null;
+export let core = null, extra = null, index = null;
 export const topics = new Map(), items = new Map(), byTopic = new Map(), lessons = [];
 export const NAMES = { calc: "Calc AB", macro: "Macro", psych: "Psych" };
 const get = (f) => fetch("data/" + f).then((r) => { if (!r.ok) throw new Error(f + " " + r.status); return r.json(); });
@@ -9,7 +9,7 @@ export async function loadCore() {
   core.topics.forEach((t) => topics.set(t.id, t));
 }
 export function ready() {
-  return (rest ||= Promise.all([get("extra.json").then((x) => (extra = x)),
+  return (rest ||= Promise.all([get("extra.json").then((x) => (extra = x)), get("search.json").then((x) => (index = x)),
     ...["calc", "macro", "psych"].map((s) => get("lessons-" + s + ".json").then((l) => lessons.push(...l))),
     ...core.files.map((f) => get(f).then((l) => l.forEach((q) => { items.set(q.id, q); if (!byTopic.has(q.topic)) byTopic.set(q.topic, []); byTopic.get(q.topic).push(q); })))])
     .catch((e) => { rest = null; throw e; }));

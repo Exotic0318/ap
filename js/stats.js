@@ -66,7 +66,21 @@ export function today() {
     if (q.type === "frq") frq = 1;
     list.push(q); stems.add(String(q.stem)); left -= secs(q); used[pick.t.id] = (used[pick.t.id] || 0) + 1; subj[pick.t.subject] = (subj[pick.t.subject] || 0) + 1;
   }
-  // two of the same subject in a row only when there is no other way
+  return spread(list);
+}
+// Very hard questions from every unit the class has reached. All classes together: 2 from each unit. One class: 20.
+export function hardMix(subject) {
+  const units = new Map();
+  for (const t of shuffle([...topics.values()])) { if (!reached(t) || (subject && t.subject !== subject)) continue; const l = freshest((byTopic.get(t.id) || []).filter((q) => q.type === "mcq" && q.level === 3)), k = t.subject + t.unit; if (l.length) units.set(k, [...(units.get(k) || []), l]); }
+  const old = (q) => (last.has(q.id) ? (last.get(q.id).ok ? 2 : 1) : 0);
+  // inside a unit the topics take turns, questions you have not seen come first
+  const lists = shuffle([...units.values()].map((ts) => { const o = []; for (let i = 0; ts.some((l) => l[i]); i++) for (const l of ts) if (l[i]) o.push(l[i]); return o.sort((a, b) => old(a) - old(b)); }));
+  const list = [], size = subject ? 20 : lists.length * 2, stems = new Set();
+  for (let i = 0; list.length < size && lists.some((l) => l[i]); i++) for (const l of lists) { const q = l[i]; if (q && list.length < size && !stems.has(String(q.stem))) { stems.add(String(q.stem)); list.push(q); } }
+  return subject ? shuffle(list) : spread(shuffle(list));
+}
+// two of the same subject in a row only when there is no other way
+function spread(list) {
   const out = [], rest = [...list], su = (q) => q.topic.split("-")[0];
   while (rest.length) { const c = {}; rest.forEach((q) => (c[su(q)] = (c[su(q)] || 0) + 1)); const prev = out.length ? su(out[out.length - 1]) : "";
     const i = rest.map((q, k) => [su(q) === prev ? -1 : c[su(q)], k]).sort((a, b) => b[0] - a[0])[0][1]; out.push(rest.splice(i, 1)[0]); }
