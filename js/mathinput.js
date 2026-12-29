@@ -400,7 +400,7 @@ export function mountInput({ root, placeholder = "your answer", initial = "" }) 
   function render() {
     const tex = toTeX(input.value);
     try {
-      if (!tex) { live.innerHTML = '<span style="color:var(--dimmer);font-size:13px">preview</span>'; return; }
+      if (!tex) { live.textContent = ""; return; }
       window.katex.render(tex, live, { throwOnError: false, output: "html" });
     } catch { live.textContent = tex; }
   }

@@ -13,7 +13,7 @@ export const onLeave = (f) => (clean = f);
 export const go = (hash) => { if (location.hash === hash) dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = hash; };
 const MENU = [["#/", "sunset", "Today"], ["#/learn", "book-open", "Learn"], ["#/mock", "timer", "Mock"], ["#/history", "history", "History"]];
 export function page(html, { menu = "", kind = "" } = {}) {
-  if (clean) { clean(); clean = null; } stopScene();
+  if (clean) { clean(); clean = null; } stopScene(); $$("dialog").forEach((d) => d.remove());
   document.body.className = kind;
   app.innerHTML = (kind.includes("quiz") ? "" : `<nav aria-label="Main">${MENU.map(([h, i, n]) => `<a href="${h}"${menu === n ? ' aria-current="page"' : ""}>${icon(i)}<span>${n}</span></a>`).join("")}</nav>`) + html;
   if (inside) parent.postMessage({ ap: kind || "page" }, location.origin);

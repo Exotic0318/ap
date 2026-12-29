@@ -1,7 +1,7 @@
 // Learn, lessons, cards, formulas, the graph lab, mock setup and history.
 import { kv, set, events, add, backup, merge } from "./store.js";
 import { core, extra, topics, items, byTopic, lessons, NAMES, ofSubject, reached, lessonsOf } from "./content.js";
-import { skills, recent, freshest, shuffle, wrongIds, streak, day, daysTo, hardMix } from "./stats.js";
+import { skills, recent, freshest, shuffle, wrongIds, streak, day, daysTo, hardMix, nextTest } from "./stats.js";
 import { text, paras, lines, fig, graph, mathLines, adas, esc, table } from "./draw.js";
 import { page, on, onLeave, $, $$, app, go, mins, toast, dateText } from "./ui.js";
 import { startRun, saved, resume } from "./quiz.js";
@@ -9,19 +9,25 @@ import { importOld } from "./import.js";
 import { icon } from "./icons.js";
 import { tone } from "./home.js";
 import { finder, wireFinder } from "./finder.js";
+import { street } from "./scene.js";
 
-const pct = (s) => (recent(s) === null ? "New" : Math.round(recent(s) * 100) + "%");
+const pct = (s) => (recent(s) === null ? "" : Math.round(recent(s) * 100) + "%");
 const doneLesson = (id) => events.some((e) => e.kind === "lesson" && e.lesson === id);
 
 export function learn(sub = kv.learn || "calc") {
   if (!NAMES[sub]) sub = "calc"; if (kv.learn !== sub) set("learn", sub);
   const S = skills(), l = ofSubject(sub), units = [...new Set(l.map((t) => t.unit))], bad = wrongIds(sub).length;
-  const more = { calc: `<a class="ch b2" href="#/formulas">${icon("sigma")}Formulas</a>`, macro: `<a class="ch b2" href="#/read/macro">${icon("book-open")}Read it all</a><a class="ch b2" href="#/lab">${icon("flask-conical")}Graph lab</a><button class="ch b2" id="ev">Which curve moves</button>`, psych: "" }[sub];
+  const more = { calc: `<a class="ch b2" href="#/formulas">${icon("sigma")}Formulas</a>`, macro: `<a class="ch b2" href="#/read/macro">${icon("book-open")}Read it all</a><a class="ch b2" href="#/lab">${icon("flask-conical")}Graph lab</a><button class="ch b2" id="ev">${icon("move")}Which curve moves</button>`, psych: "" }[sub];
   const cards = deck(sub).length;
   const uname = (u) => (sub === "calc" ? core.units[u] : sub === "macro" ? ["", "Basic economic concepts", "Indicators and the business cycle", "National income and price"][u] : ["Research methods", "", "Cognition", "Development and learning"][u]);
-  page(`<main class="pg" data-s="${sub}"><div class="tabs" role="group" aria-label="Class">${Object.entries(NAMES).map(([k, n]) => `<a href="#/learn/${k}" data-s="${k}"${k === sub ? ' aria-current="true"' : ""}>${n}</a>`).join("")}</div>${finder(sub)}
-    <div class="row"><button class="ch b2" id="hard">Hard mix, every unit so far</button>${bad ? `<button class="ch b2 bad" id="wr">My mistakes, ${bad}</button>` : ""}${cards ? `<a class="ch b2" href="#/cards/${sub}">${icon("layers")}Term cards</a>` : ""}${more}</div>
-    ${units.map((u) => `<section class="unit"><h2>${u ? `Unit ${u}. ` : ""}${esc(uname(u))}</h2><div class="list">${l.filter((t) => t.unit === u).map((t) => `<a class="tp${reached(t) ? "" : " off"}" href="#/topic/${t.id}"><b>${esc(t.no)}</b><span>${esc(t.title)}</span><i class="${tone(S.get(t.id))}">${pct(S.get(t.id))}</i></a>`).join("")}</div></section>`).join("")}</main>`, { menu: "Learn" });
+  const on1 = l.filter(reached), lit = on1.filter((t) => tone(S.get(t.id)) === "y").length, test = nextTest(sub), first = (t) => on1.find((x) => (!test || !t || test.ids.includes(x.id)) && tone(S.get(x.id)) !== "y"), nx = first(true) || first(false) || on1[0];
+  const lamp = (t) => { const k = tone(S.get(t.id)); return `<i class="lamp ${k}" role="img" aria-label="${{ y: "Strong", h: "Learning", x: "Weak" }[k] || "Not started"}"></i>`; };
+  page(`<main class="pg learn" data-s="${sub}"><div class="lt"><div class="tabs" role="group" aria-label="Class">${Object.entries(NAMES).map(([k, n]) => `<a href="#/learn/${k}" data-s="${k}"${k === sub ? ' aria-current="true"' : ""}>${n}</a>`).join("")}</div>${finder(sub)}</div>
+    <div class="street"><canvas aria-hidden="true"></canvas><p><b>${lit} of ${on1.length}</b> houses lit</p></div>
+    <div class="lg"><aside><a class="go ch nx" href="#/topic/${nx.id}"><span>Next</span>${esc(nx.title)}</a>
+      <div class="tools"><button class="ch b2" id="hard">${icon("flame")}Hard mix, every unit so far</button>${bad ? `<button class="ch b2 bad" id="wr">${icon("rotate-ccw")}My mistakes, ${bad}</button>` : ""}${cards ? `<a class="ch b2" href="#/cards/${sub}">${icon("layers")}Term cards</a>` : ""}${more}</div></aside>
+    <div class="us">${units.map((u) => { const ts = l.filter((t) => t.unit === u); return `<section class="unit"><h2>${u ? `Unit ${u}. ` : ""}${esc(uname(u))}</h2><div class="list">${ts.map((t) => `<a class="tp${reached(t) ? "" : " off"}" href="#/topic/${t.id}">${lamp(t)}<b>${esc(t.no)}</b><span>${esc(t.title)}</span><em>${pct(S.get(t.id))}</em></a>`).join("")}</div></section>`; }).join("")}</div></div></main>`, { menu: "Learn" });
+  onLeave(street($(".street canvas"), on1.map((t) => tone(S.get(t.id)))));
   wireFinder(sub);
   on("#hard", () => startRun(hardMix(sub), { title: "Hard mix", back: "#/learn/" + sub }));
   on("#wr", () => startRun(wrongIds(sub).slice(0, 20).map((i) => items.get(i)), { mode: "mistakes", title: "My mistakes", back: "#/learn/" + sub }));
@@ -106,7 +112,7 @@ export function mock() {
   const gen = { calc: [15, 30], macro: [30, 35], psych: [25, 30] };
   Object.entries(gen).forEach(([s, [n, min]]) => tests.push({ id: "all-" + s, s, n, min, title: "Everything so far", ids: ofSubject(s).filter(reached).map((t) => t.id) }));
   const pool = (t) => t.ids.flatMap((i) => (byTopic.get(i) || []).filter((q) => q.type === "mcq" && !(t.s === "calc" && q.calc)));
-  page(`<main class="pg"><h1>Mock</h1>${r ? `<button class="go ch" id="mk">Continue ${esc(r.title)}<span>${mins(r.left)} left</span></button>` : ""}<div class="mocks">${["psych", "macro", "calc"].map((s) => `<section data-s="${s}"><h2>${NAMES[s]}</h2>${tests.filter((t) => t.s === s).map((t) => `<button class="ch set mk" data-id="${t.id}"><b>${esc(t.title)}</b><em>${t.n} questions, ${t.min} min${best(t.id) !== null ? `, best ${best(t.id)}%` : ""}</em></button>`).join("")}</section>`).join("")}</div></main>`, { menu: "Mock" });
+  page(`<main class="pg"><h1>Mock</h1>${r ? `<button class="go ch" id="mk">Continue ${esc(r.title)}<span>${mins(r.left)} left</span></button>` : ""}<div class="mocks">${["psych", "macro", "calc"].map((s) => `<section data-s="${s}"><h2>${NAMES[s]}</h2>${tests.filter((t) => t.s === s).map((t) => `<button class="ch set mk" data-id="${t.id}"><b>${esc(t.title)}</b><em>${t.date ? `${daysTo(t.date) === 0 ? "Today" : daysTo(t.date) === 1 ? "Tomorrow" : `In ${daysTo(t.date)} days`}<br>` : ""}${t.n} questions, ${t.min} min${best(t.id) !== null ? `, best ${best(t.id)}%` : ""}</em></button>`).join("")}</section>`).join("")}</div></main>`, { menu: "Mock" });
   on("#mk", () => resume("mock"));
   on(".mk", (b) => { const t = tests.find((x) => x.id === b.dataset.id);
     // the same number from each topic, as far as possible

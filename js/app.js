@@ -2,7 +2,8 @@ import { start } from "./store.js";
 import { loadCore, ready } from "./content.js";
 import { home } from "./home.js";
 import * as P from "./pages.js";
-import { resume } from "./quiz.js";
+import { resume, quitCalc } from "./quiz.js";
+import { stopTrackpad } from "./pad.js";
 import { importHere } from "./import.js";
 import { app, toast, go } from "./ui.js";
 
@@ -16,7 +17,7 @@ async function route() {
   catch (e) { console.error(e); if (mine === turn) app.innerHTML = `<main class="pg"><h1>This did not load</h1><p>Check your internet and try again.</p><a class="go ch" href="#/">Home</a></main>`; }
 }
 addEventListener("hashchange", route);
-addEventListener("keydown", (e) => { if (e.key === "Escape" && !document.querySelector("dialog")) document.querySelector("#x")?.click(); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && !document.querySelector("dialog") && !stopTrackpad() && !quitCalc()) document.querySelector("#x")?.click(); });
 try {
   await Promise.all([start(), loadCore()]);
   await route();
