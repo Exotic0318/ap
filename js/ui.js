@@ -4,6 +4,9 @@ import { stopScene } from "./scene.js";
 import { drawGraphs } from "./draw.js";
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const app = $("#app");
+// Inside Kuzgun the site runs in a frame. Its menu moves to the top, and Kuzgun hides its own menu during a question.
+const inside = window !== window.parent;
+if (inside) document.documentElement.classList.add("in");
 let clean = null;
 export const onLeave = (f) => (clean = f);
 export const go = (hash) => { if (location.hash === hash) dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = hash; };
@@ -12,6 +15,7 @@ export function page(html, { menu = "", kind = "" } = {}) {
   if (clean) { clean(); clean = null; } stopScene();
   document.body.className = kind;
   app.innerHTML = (kind.includes("quiz") ? "" : `<nav aria-label="Main">${MENU.map(([h, i, n]) => `<a href="${h}"${menu === n ? ' aria-current="page"' : ""}>${icon(i)}<span>${n}</span></a>`).join("")}</nav>`) + html;
+  if (inside) parent.postMessage({ ap: kind || "page" }, location.origin);
   drawGraphs(app); scrollTo(0, 0);
 }
 export function on(sel, fn) { $$(sel, app).forEach((b) => b.addEventListener("click", (e) => fn(b, e))); }
