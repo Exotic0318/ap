@@ -20,7 +20,7 @@ function fit() {
   W = w; H = h; cv.width = Math.round(w * d); cv.height = Math.round(h * d); x.setTransform(d, 0, 0, d, 0, 0); redraw();
 }
 function ink(s, from = 1) {
-  x.strokeStyle = x.fillStyle = "#fff4e4"; x.lineCap = x.lineJoin = "round";
+  x.strokeStyle = x.fillStyle = getComputedStyle(cv).getPropertyValue("--pen").trim(); x.lineCap = x.lineJoin = "round";
   if (s.length === 1) { x.beginPath(); x.arc(s[0].x * W, s[0].y * W, 1.6, 0, 7); x.fill(); }
   for (let i = from; i < s.length; i++) { const a = s[i - 1], b = s[i]; x.lineWidth = 1.2 + 2.4 * b.p; x.beginPath(); x.moveTo(a.x * W, a.y * W); x.lineTo(b.x * W, b.y * W); x.stroke(); }
 }

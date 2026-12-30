@@ -25,11 +25,13 @@ function wire() {
 
 export function home() {
   const t = nextTest(), x = main(), S = skills();
-  const test = t ? `${NAMES[t.subject]} ${t.title} ${when(daysTo(t.date))}` : "";
-  const extra = `<button id="hard">Hard mix</button>${x.m ? `<button id="mk">Continue the mock</button>` : ""}${x.r ? `<button id="fresh">New set</button>` : ""}`;
-  page(`<canvas id="sky" aria-hidden="true"></canvas><main id="home"><div class="hero"><h1 class="logo" aria-label="Lamplight">${[..."Lamplight"].map((c, i) => `<span aria-hidden="true" style="--i:${i}">${c}</span>`).join("")}</h1>${test ? `<p class="soon">${esc(test)}</p>` : ""}</div>${finder()}
-    <div id="dock"><button class="go ch" id="main">${x.label}<span>${x.sub}</span></button><div class="also">${extra}</div>
-    <div class="also cls">${SUBJ.map((s) => { const l = ofSubject(s).filter(reached), ok = l.filter((q) => tone(S.get(q.id)) === "y").length; return `<a data-s="${s}" href="#/learn/${s}"><b>${NAMES[s]}</b> ${ok}/${l.length}</a>`; }).join("")}</div></div></main>`, { menu: "Today", kind: "town" });
+  const test = t ? `${NAMES[t.subject]} ${t.title} ${when(daysTo(t.date))}` : "Ready when you are";
+  const row = (s) => { const l = ofSubject(s).filter(reached), n = l.find((q) => tone(S.get(q.id)) !== "y") || l[0], ok = l.filter((q) => tone(S.get(q.id)) === "y").length;
+    return `<a data-s="${s}" href="#/learn/${s}"><b>${NAMES[s]}</b><span>Next ${esc(n.title)}</span><em aria-label="${ok} of ${l.length} topics strong"><i class="dots">${l.map((q) => `<i class="${tone(S.get(q.id))}"></i>`).join("")}</i></em></a>`; };
+  page(`<main id="home"><div class="banner"><canvas id="sky" aria-hidden="true"></canvas><h1 class="logo">Lamplight</h1></div><div class="hm">${finder()}
+    <section class="hero"><h2>${esc(test)}</h2><button class="go ch" id="main">${x.label}<span>${x.sub}</span></button>
+      <div class="also"><button id="hard">Hard mix</button>${x.m ? `<button id="mk">Continue the mock</button>` : ""}${x.r ? `<button id="fresh">New set</button>` : ""}</div></section>
+    <section class="cl3">${SUBJ.map(row).join("")}</section></div></main>`, { menu: "Today", kind: "town" });
   startScene($("#sky"), rightCount());
   wire();
 }

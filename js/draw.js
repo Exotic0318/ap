@@ -1,6 +1,7 @@
 // Turns text, formulas, graphs and tables into HTML.
 import { renderGraph } from "./graph.js";
 import { extra } from "./content.js";
+import { ART } from "./art.js";
 export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const plain = (s) => esc(s).replace(/&lt;(\/?)b&gt;/g, "<$1b>");      // <b> is the only tag allowed
 const tidy = (body) => body.replace(/\\lim(?!\\limits)(?=\s*_)/g, "\\lim\\limits");
@@ -28,7 +29,7 @@ export const paras = (s, calc) => [].concat(s).map((x) => (calc && /^\$\$/.test(
 export const lines = (l, calc) => (l || []).map((s) => (typeof s === "string" ? `<p>${text(s, calc)}</p>` : (s.text ? `<p>${text(s.text, calc)}</p>` : "") + mathLines(s.math))).join("");
 
 // ---------- AD-AS graph, AD is always coral and SRAS is always blue ----------
-const C = "var(--sun)", I = "var(--ink)", M = "var(--mut)", DA = "var(--ad)", SR = "var(--sr)";
+const C = "var(--sunt)", I = "var(--ink)", M = "var(--mut)", DA = "var(--ad)", SR = "var(--sr)";
 const ln = (x1, y1, x2, y2, c, w = 2.6, d = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"${d ? ` stroke-dasharray="${d}"` : ""}/>`;
 const tx = (x, y, t, a = "start", c = I) => `<text x="${x}" y="${y}" text-anchor="${a}" style="fill:${c}">${esc(t)}</text>`;
 const axes = `<path d="M52 14V200H345" fill="none" stroke="${M}" stroke-width="2"/>`;
@@ -99,6 +100,7 @@ export const table = (t) => `<div class="tw"><table><tr>${t[0].map((c) => `<th>$
 export function fig(f) {
   if (!f) return "";
   if (f.table) return table(f.table);
+  if (f.art) return `<div class="g art">${ART[f.art]()}</div>`;
   if (f.oldfig) return `<div class="g old">${extra.figures[f.oldfig] || ""}</div>`;
   return `<div class="g">${f.adas ? adas(f.adas) : f.oldgraph ? adas(f.oldgraph) : f.plot ? plot(f.plot) : f.bars ? bars(f.bars) : ""}</div>`;
 }

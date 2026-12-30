@@ -14,6 +14,7 @@
 //     dots: [{ x: 1, y: 2, open: true }],  // open = hole, otherwise a filled dot
 //     vlines: [{ x: 2 }],                  // dashed vertical line (an asymptote)
 //     marks: [{ x: 3, y: 0, text: "a" }]   // a small plain text label
+//     areas: [{ fn: "x^2", from: 0, to: 2, base: "0", tone: "up" }],   // a shaded area
 //   A curve or a mark can carry tone: "up" (teal), "down" (rose) or "soft" (thin dashed gray, e.g. a tangent line),
 //   so a lesson can color the part of a graph its words are about.
 //   }
@@ -36,7 +37,8 @@ export function renderGraph(host, g, { small = false } = {}) {
   // size: keep one unit square on both axes when possible
   const unit = small ? 22 : 34;
   const W = Math.min(small ? 260 : 560, Math.max(small ? 180 : 280, (x1 - x0) * unit)) + 2 * 18;
-  const H = Math.round((W - 36) * (y1 - y0) / (x1 - x0)) + 2 * 18;
+  // stretch: the two axes get their own scale, for graphs that would be very tall
+  const H = g.stretch ? Math.round(W * .72) : Math.round((W - 36) * (y1 - y0) / (x1 - x0)) + 2 * 18;
   const pad = 18;
   const sx = (x) => pad + (x - x0) / (x1 - x0) * (W - 2 * pad);
   const sy = (y) => H - pad - (y - y0) / (y1 - y0) * (H - 2 * pad);
@@ -75,6 +77,14 @@ export function renderGraph(host, g, { small = false } = {}) {
   clip.appendChild(el("rect", { x: pad, y: pad, width: W - 2 * pad, height: H - 2 * pad }));
   defs.appendChild(clip); svg.appendChild(defs);
   const ink = el("g", { class: "g-curve", "clip-path": `url(#${clipId})` });
+  // a shaded area between a formula and the x axis, or between two formulas
+  for (const a of g.areas || []) {
+    const n = 80, q = []; let f, b; try { f = parseExpr(a.fn); b = parseExpr(a.base || "0"); } catch { continue; }
+    const at = (e, x) => { try { return evalAt(e, { x }); } catch { return 0; } };
+    for (let i = 0; i <= n; i++) { const x = a.from + (a.to - a.from) * i / n; q.push([x, at(f, x)]); }
+    for (let i = n; i >= 0; i--) { const x = a.from + (a.to - a.from) * i / n; q.push([x, at(b, x)]); }
+    ink.appendChild(el("path", { class: `g-area ${a.tone || ""}`, style: "stroke:none", d: q.map(([x, y], i) => `${i ? "L" : "M"}${sx(x).toFixed(1)},${sy(y).toFixed(1)}`).join("") + "z" }));
+  }
   for (const c of g.curves || []) {
     const d = curvePath(c, x0, x1, y0, y1, sx, sy);
     if (d) ink.appendChild(el("path", c.tone ? { d, class: c.tone } : { d }));

@@ -49,16 +49,21 @@ export function topic(id) {
 }
 
 // ---------- lesson ----------
+// "<b>One</b>: text. <b>Two</b>: text." reads better with every part on its own line
+const parted = (d, c) => { if (typeof d !== "string") return `<p>${text(d, c)}</p>`; const cut = d.split(/(?=<b>[^<]{3,40}<\/b>(?: \([^)]*\))?:)/); if (cut.length < 3) return `<p>${text(d, c)}</p>`;
+  const lead = cut[0].startsWith("<b>") ? "" : cut.shift(); let tail = ""; const last = cut.pop(), m = last.match(/^(.*?:.*?\.)( [A-Z][^]*)$/); if (m && cut.length > 1) { cut.push(m[1]); tail = m[2].trim(); } else cut.push(last);
+  return (lead.trim() ? `<p>${text(lead.trim(), c)}</p>` : "") + `<div class="sub">${cut.map((x) => `<p>${text(x.trim(), c)}</p>`).join("")}</div>` + (tail ? `<p>${text(tail, c)}</p>` : ""); };
 const block = (b, i, c) => { let h = b.h ? `<h2>${text(b.h, c)}</h2>` : "";
-  if (b.p) h += paras(b.p, c); if (b.list && b.list.length) h += `<ul>${b.list.map((x) => `<li>${text(x, c)}</li>`).join("")}</ul>`;
-  if (b.term) h += `<h3>${text(b.term, c)}${b.tr ? ` <em lang="tr">${esc(b.tr)}</em>` : ""}</h3><p>${text(b.def, c)}</p>`;
+  if (b.p) h += c ? paras(b.p, c) : [].concat(b.p).map((x) => parted(x, c)).join(""); if (b.list && b.list.length) h += `<ul>${b.list.map((x) => `<li>${text(x, c)}</li>`).join("")}</ul>`;
+  if (b.term) h += `<h3>${text(b.term, c)}${b.tr ? ` <em lang="tr">${esc(b.tr)}</em>` : ""}</h3>${parted(b.def, c)}`;
   if (b.rule) h += `<h3>${text(b.rule, c)}</h3>${mathLines(b.math)}${b.note ? `<p>${text(b.note, c)}</p>` : ""}`; else if (b.math) h += mathLines(b.math);
   if (b.note && !b.rule) h += `<p class="m">${text(b.note, c)}</p>`; if (b.quote) h += [].concat(b.quote).map((x) => `<p class="quote">${text(x, c)}</p>`).join("");
   if (b.watch) h += `<h3>${icon("lightbulb")}Watch out</h3><p>${text(b.watch, c)}</p>`;
+  const pic = b.pic ? `<figure class="pic">${b.pic.graph ? `<div class="g">${graph(b.pic.graph)}</div>` : fig(b.pic)}${b.pic.say ? `<figcaption>${text(b.pic.say, c)}</figcaption>` : ""}</figure>` : "";
   h += fig(b.fig || (b.oldfig && { oldfig: b.oldfig })) + graph(b.graph);
   if (b.steps) h += `<ol>${b.steps.map((x) => `<li>${lines([x], c).replace(/^<p>|<\/p>$/g, "")}</li>`).join("")}</ol>`;
   if (b.q || b.options) h += `<h3>${text(b.q, c)}</h3><div class="ck" data-i="${i}">${b.options.map((o, k) => `<button class="o ch" data-k="${k}"><b>${"ABCDE"[k]}</b><span>${text(o, c)}</span></button>`).join("")}</div>`;
-  return `<section data-b="${i}" class="bl${b.watch ? " watch" : ""}${b.term ? " term" : ""}${b.options ? " chk" : ""}">${h}</section>`; };
+  return `<section data-b="${i}" class="bl${pic ? " has" : ""}${b.watch ? " watch" : ""}${b.term ? " term" : ""}${b.options ? " chk" : ""}">${pic ? `<div class="wd">${h}</div>${pic}` : h}</section>`; };
 const checks = (find, c) => on(".ck .o", (b) => { const w = b.closest(".ck"), x = find(w.dataset.i), k = +b.dataset.k; if (w.dataset.d) return; w.dataset.d = 1;
     $$(".o", w).forEach((z, j) => { z.disabled = true; if (j === x.right) z.classList.add("ok"); else if (j === k) z.classList.add("no"); });
     const why = x.whys ? (k === x.right ? x.whys[k] : x.whys[k] + " " + x.whys[x.right]) : x.why; if (why) w.insertAdjacentHTML("beforeend", `<p class="why">${text(why, c)}</p>`); });
