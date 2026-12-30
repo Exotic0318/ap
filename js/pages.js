@@ -20,7 +20,7 @@ const practice = (t, back) => startRun(freshest((byTopic.get(t.id) || []).filter
 export function learn(sub = kv.learn || "calc") {
   if (!NAMES[sub]) sub = "calc"; if (kv.learn !== sub) set("learn", sub);
   const S = skills(), l = ofSubject(sub), units = [...new Set(l.map((t) => t.unit))], bad = wrongIds(sub).length;
-  const more = { calc: `<a class="ch b2" href="#/formulas">${icon("sigma")}Formulas</a>`, macro: `<a class="ch b2" href="#/read/macro">${icon("book-open")}Read it all</a><a class="ch b2" href="#/lab">${icon("flask-conical")}Graph lab</a><button class="ch b2" id="ev">${icon("move")}Which curve moves</button>`, psych: "" }[sub];
+  const more = { calc: `<a class="ch b2" href="#/formulas">${icon("sigma")}Formulas</a>`, macro: `<a class="ch b2" href="#/sheet/macro">${icon("sigma")}Exam 2 in one page</a><a class="ch b2" href="#/read/macro">${icon("book-open")}Read it all</a><a class="ch b2" href="#/lab">${icon("flask-conical")}Graph lab</a><button class="ch b2" id="ev">${icon("move")}Which curve moves</button>`, psych: "" }[sub];
   const cards = deck(sub).length;
   const uname = (u) => (sub === "calc" ? core.units[u] : sub === "macro" ? ["", "Basic economic concepts", "Indicators and the business cycle", "National income and price"][u] : ["Research methods", "", "Cognition", "Development and learning"][u]);
   const on1 = l.filter(reached), lit = on1.filter((t) => tone(S.get(t.id)) === "y").length, test = nextTest(sub), first = (t) => on1.find((x) => (!test || !t || test.ids.includes(x.id)) && tone(S.get(x.id)) !== "y"), nx = first(true) || first(false) || on1[0];
@@ -107,6 +107,16 @@ export function cards(sub) {
 }
 export function formulas() {
   page(`<main class="pg" data-s="calc"><a class="tb" href="#/learn/calc">${icon("arrow-left")}Calc AB</a><h1>Formulas</h1>${extra.formulas.map((u) => `<details class="fo"${u.unit === 5 ? " open" : ""}><summary><b>Unit ${u.unit}</b>${esc(u.title)}</summary><div class="flow">${u.groups.map((g) => `<section class="bl"><h3>${esc(g.title)}</h3>${g.items.map((x) => `<div class="fi"><b>${text(x.name, 1)}</b>${mathLines(x.tex)}${x.note ? `<p class="m s">${text(x.note, 1)}</p>` : ""}</div>`).join("")}</section>`).join("")}${u.traps?.length ? `<section class="bl watch"><h3>${icon("lightbulb")}Watch out</h3><ul>${u.traps.map((x) => `<li>${text(x, 1)}</li>`).join("")}</ul></section>` : ""}</div></details>`).join("")}</main>`, { menu: "Learn" });
+}
+// formulas, graphs and easy mistakes for one exam, from content/sheet.json
+export function sheet(sub) {
+  const s = extra.sheet[sub]; if (!s) return learn(sub);
+  page(`<main class="pg exs" data-s="${sub}"><a class="tb" href="#/learn/${sub}">${icon("arrow-left")}${esc(s.back)}</a><h1>${esc(s.title)}</h1><p class="lead">${esc(s.range)}</p><button class="go ch" id="fq">Two long questions</button>
+    <h2>Formulas</h2>${s.formulas.map(([u, rows]) => `<h3>${esc(u)}</h3><dl>${rows.map(([a, b, c]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd><dd class="m">${esc(c)}</dd></div>`).join("")}</dl>`).join("")}
+    <h2>Do not mix up</h2><ul>${s.mix.map((x) => `<li>${text(x)}</li>`).join("")}</ul>
+    <h2>Graphs you must draw</h2>${s.graphs.map(([u, l]) => `<h3>${esc(u)}</h3><div class="gg">${l.map((x) => `<figure class="pic"><b>${esc(x.t)}</b>${fig(x.fig)}<figcaption>${esc(x.say)}</figcaption></figure>`).join("")}</div>`).join("")}</main>`, { menu: "Learn" });
+  // one question from tables to the graph and one about fiscal policy, the ones not seen lately first
+  on("#fq", () => { const q = s.frq.map((id) => items.get(id)), pick = (t) => freshest(q.filter((x) => x.topic === t))[0]; startRun([pick("macro-3.4"), pick("macro-3.5")], { title: s.title, back: "#/sheet/" + sub }); });
 }
 export function lab(n = 0, s = 0) {
   const x = extra.labs[n], [a, r, p] = x[1], tabs = ["Start", "Short run", "Long run", ...(p ? ["Policy"] : [])], v = s ? x[1][s - 1] : [0, 0, 0, "All three curves cross at one point. This is long-run equilibrium.", "PL1", "YF", "natural rate"];
