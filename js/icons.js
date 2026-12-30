@@ -1,5 +1,6 @@
 // Lucide icons (ISC license), kept here so the site works offline.
 const P = {
+  'star': '<path d="M11.5 2.9a.55.55 0 0 1 1 0l2.6 5.3 5.9.9a.55.55 0 0 1 .3.9L17 14.1l1 5.8a.55.55 0 0 1-.8.6L12 17.8l-5.2 2.7a.55.55 0 0 1-.8-.6l1-5.8L2.7 10a.55.55 0 0 1 .3-.9l5.9-.9z" />',
   'sun': '<circle cx="12" cy="12" r="4" /> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />',
   'moon': '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />',
   'calendar': '<path d="M8 2v4" /> <path d="M16 2v4" /> <rect width="18" height="18" x="3" y="4" rx="2" /> <path d="M3 10h18" />',

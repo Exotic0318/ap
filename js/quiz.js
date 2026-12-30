@@ -1,7 +1,7 @@
 // Practice (answer, see why, next) and mock (answer everything, then see the result) use the same screen.
 import { add, set, kv, last, events } from "./store.js";
-import { items, topics, NAMES, lessonsOf } from "./content.js";
-import { shuffle } from "./stats.js";
+import { extra, items, topics, NAMES, lessonsOf } from "./content.js";
+import { shuffle, longSet } from "./stats.js";
 import { fit, text, paras, lines, fig, graph, drawGraphs, esc } from "./draw.js";
 import { page, app, $, $$, on, go, onLeave, mins } from "./ui.js";
 import { icon } from "./icons.js";
@@ -131,11 +131,13 @@ function result() {
   if (run.look) { run.look = 0; save(); }
   const n = run.qs.length, right = run.qs.filter((a) => a.ok).length, by = {}, mock = run.mode === "mock";
   run.qs.forEach((a) => { const t = items.get(a.id).topic; by[t] = by[t] || [0, 0]; by[t][1]++; if (a.ok) by[t][0]++; });
+  const sub = mock && topics.get(items.get(run.qs[0].id).topic).subject, lg = mock && !/^all/.test(run.test) && extra.sheet[sub];
   const best = mock ? Math.max(...events.filter((e) => e.kind === "mock" && e.test === run.test).map((e) => e.right / e.of)) : 0;
   page(`<main class="pg res"><section class="big"><h1>${right} of ${n}</h1><p>${mock ? `${mins(run.total - Math.max(0, run.left))} used. Best ${Math.round(best * 100)}%.` : right === n ? "Every one right." : `${n - right} to see again.`}</p>
-    <div class="row"><a class="go ch" href="${run.back}">Done</a>${right < n ? `<button class="ch b2" id="again">Repeat these ${n - right}</button>` : ""}</div>
+    <div class="row">${lg ? `<button class="go ch" id="lg">${esc(lg.longName)}</button><a class="ch b2" href="${run.back}">Done</a>` : `<a class="go ch" href="${run.back}">Done</a>`}${right < n ? `<button class="ch b2" id="again">Repeat these ${n - right}</button>` : ""}</div>
     <div class="bars">${Object.entries(by).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]).map(([t, [r, k]]) => `<a href="#/topic/${t}"><span>${esc(topics.get(t).title)}</span><i class="meter"><i style="width:${(r / k) * 100}%"></i></i><b>${r}/${k}</b></a>`).join("")}</div></section>
     <section class="rev">${run.qs.map((a, i) => { const q = items.get(a.id); return `<button class="ch rv ${a.ok ? "ok" : a.pick === null && !q.steps ? "" : "no"}" data-i="${i}"><b>${i + 1}</b><span>${text([].concat(q.stem)[0], calcQ(q))}</span></button>`; }).join("")}</section></main>`, { kind: "res" });
+  on("#lg", () => startRun(longSet(sub), { title: lg.longName, back: "#/mock" }));
   on("#again", () => startRun(run.qs.filter((a) => !a.ok).map((a) => items.get(a.id)), { mode: "topic", title: "Again", back: run.back }));
   on(".rv", (b) => { run.i = +b.dataset.i; run.look = 1; save(); draw(); });
 }
@@ -144,7 +146,7 @@ function result() {
 const toNum = (s) => { let x = String(s).replace(/[−–]/g, "-").replace(/[$,%\s]/g, ""); const f = x.match(/^(-?[\d.]+)\/([\d.]+)$/); return f ? f[1] / f[2] : parseFloat(x); };
 function steps(q, a) {
   const c = calcQ(q), only = run.mode === "today" ? 1 : q.steps.length, host = $(".as"), at = Object.keys(a.steps).length;
-  host.innerHTML = q.steps.slice(0, Math.min(only, at + 1)).map((s, i) => { const d = a.steps[i]; return `<section class="part"><h3>${esc(s.label || `Part ${LT[i] ? LT[i].toLowerCase() : i + 1}`)}</h3><div class="stem">${paras(s.prompt, c)}</div>${d ? "" : `<div class="in"></div>`}
+  host.innerHTML = q.steps.slice(0, Math.min(only, at + 1)).map((s, i) => { const d = a.steps[i]; return `<section class="part"><h3>${esc(s.label || `Part ${LT[i] ? LT[i].toLowerCase() : i + 1}`)}</h3><div class="stem">${paras(typeof s.prompt === "string" ? s.prompt.replace(/^Part [A-F]\. /, "") : s.prompt, c)}</div>${d ? "" : `<div class="in"></div>`}
     ${d ? `${d.typed ? `<p class="m">Your answer <b class="${d.hit === false ? "nt" : "yt"}">${esc(d.typed)}</b></p>` : ""}<div class="sol">${lines(s.solution, c)}${s.fig ? fig(s.fig) : ""}</div><div class="pts">${s.points.map((p, k) => `<label><input type="checkbox" data-s="${i}" data-p="${k}"${d.pts[k] ? " checked" : ""}><span>${text(p, c)}</span></label>`).join("")}</div>` : ""}</section>`; }).join("");
   drawGraphs(app);
   const s = q.steps[at], more = at < only, ft = $("#ft"), prev = `<button class="ib" id="pv" aria-label="Previous"${run.i ? "" : " disabled"}>${icon("arrow-left")}</button>`;

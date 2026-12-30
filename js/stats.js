@@ -1,6 +1,6 @@
 // Pure sums over the event list.
 import { events, last, onEvent } from "./store.js";
-import { core, topics, items, byTopic, reached } from "./content.js";
+import { core, extra, topics, items, byTopic, reached } from "./content.js";
 const DAY = 864e5;
 export const day = (t = Date.now()) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 export const daysTo = (iso) => { const [y, m, d] = iso.split("-").map(Number); return Math.round((new Date(y, m - 1, d) - day()) / DAY); };
@@ -85,4 +85,21 @@ function spread(list) {
   while (rest.length) { const c = {}; rest.forEach((q) => (c[su(q)] = (c[su(q)] || 0) + 1)); const prev = out.length ? su(out[out.length - 1]) : "";
     const i = rest.map((q, k) => [su(q) === prev ? -1 : c[su(q)], k]).sort((a, b) => b[0] - a[0])[0][1]; out.push(rest.splice(i, 1)[0]); }
   return out;
+}
+
+// The long questions of an exam: one from every group in content/sheet.json, new ones first.
+export const longSet = (subject) => (extra.sheet[subject]?.long || []).map((g) => freshest(g.map((id) => items.get(id)).filter(Boolean))[0]).filter(Boolean);
+// What to do on each day until the exams. Nothing is stored: it follows from the answers, so a missed day moves on by itself.
+// A topic is done after 8 answers in the two weeks before its exam. The day before an exam is for the mock and the page with everything.
+export function plan() {
+  const now = day(), days = [], put = (n, x) => (days[n] = days[n] || []).push(x);
+  for (const e of core.events.filter((e) => e.kind === "exam" && e.date && daysTo(e.date) >= 0 && daysTo(e.date) <= 14)) {
+    const left = daysTo(e.date), from = now - (14 - left) * DAY, mine = events.filter((a) => a.item && !a.kind && a.mode !== "import" && a.t >= from);
+    const n = (id, until) => mine.filter((a) => a.skill === id && a.t < until).length, was = (id) => { const l = events.filter((a) => a.skill === id && a.item && !a.kind && a.t < now).slice(-12); return l.length ? l.filter((a) => a.ok).length / l.length : 0.6; };
+    const rest = e.ids.filter((id) => topics.has(id) && n(id, now) < 8).map((id) => [id, was(id)]).sort((a, b) => a[1] - b[1]).map((x) => x[0]), k = Math.max(1, left - 1);
+    if (left > 0) rest.forEach((id, i) => put(Math.floor((i * k) / rest.length), { s: e.subject, id, done: n(id, Infinity) >= 8 }));
+    if (left > 0) { const d = Math.max(0, left - 1); put(d, { s: e.subject, mock: e, done: events.some((a) => a.kind === "mock" && a.test === e.id && a.t >= now) }); put(d, { s: e.subject, sheet: 1, done: events.some((a) => a.kind === "lesson" && a.lesson === "sheet-" + e.subject && a.t >= now) }); }
+    put(left, { s: e.subject, exam: e });
+  }
+  return Array.from({ length: days.length }, (_, i) => days[i] || []);
 }
