@@ -75,7 +75,7 @@ function graphSide(b) {
     W = plot.clientWidth; H = plot.clientHeight; if (!W) return; const d = devicePixelRatio || 1; cv.width = W * d; cv.height = H * d; c.setTransform(d, 0, 0, d, 0, 0);
     const v = V(), k = W / (2 * v.s), X = (x) => W / 2 + (x - v.x) * k, Y = (y) => H / 2 - (y - v.y) * k, x0 = v.x - v.s, x1 = v.x + v.s, y0 = v.y - H / 2 / k, y1 = v.y + H / 2 / k;
     const raw = (2 * v.s) / 6, p = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 5, 10].map((m) => m * p).find((m) => m >= raw), lab = (n) => String(Number(n.toPrecision(6))).replace("-", "−");
-    c.clearRect(0, 0, W, H); c.lineWidth = 1; c.font = "500 13px 'Space Grotesk',sans-serif"; c.strokeStyle = "#33363a"; c.beginPath();
+    c.clearRect(0, 0, W, H); c.lineWidth = 1; c.font = "500 13px Outfit,sans-serif"; c.strokeStyle = "#33363a"; c.beginPath();
     for (let x = Math.ceil(x0 / st) * st; x <= x1; x += st) { c.moveTo(X(x), 0); c.lineTo(X(x), H); } for (let y = Math.ceil(y0 / st) * st; y <= y1; y += st) { c.moveTo(0, Y(y)); c.lineTo(W, Y(y)); } c.stroke();
     c.strokeStyle = "#9a9da2"; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, Y(0)); c.lineTo(W, Y(0)); c.moveTo(X(0), 0); c.lineTo(X(0), H); c.stroke();
     const [ia, ib] = [val(kept.a), val(kept.b)]; if (f && Number.isFinite(ia) && Number.isFinite(ib) && ia !== ib) { c.fillStyle = "#7fe3ff33"; c.beginPath(); c.moveTo(X(ia), Y(0)); for (let i = 0; i <= 200; i++) { const x = ia + ((ib - ia) * i) / 200, y = f(x); c.lineTo(X(x), Y(Number.isFinite(y) ? y : 0)); } c.lineTo(X(ib), Y(0)); c.fill(); }

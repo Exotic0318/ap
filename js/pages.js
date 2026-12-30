@@ -14,6 +14,9 @@ import { street } from "./scene.js";
 const pct = (s) => (recent(s) === null ? "" : Math.round(recent(s) * 100) + "%");
 const doneLesson = (id) => events.some((e) => e.kind === "lesson" && e.lesson === id);
 
+// ten questions of one topic, the ones you have not seen or saw long ago come first
+const practice = (t, back) => startRun(freshest((byTopic.get(t.id) || []).filter((q) => q.type === "mcq")).slice(0, 10), { title: t.title, back });
+
 export function learn(sub = kv.learn || "calc") {
   if (!NAMES[sub]) sub = "calc"; if (kv.learn !== sub) set("learn", sub);
   const S = skills(), l = ofSubject(sub), units = [...new Set(l.map((t) => t.unit))], bad = wrongIds(sub).length;
@@ -24,11 +27,12 @@ export function learn(sub = kv.learn || "calc") {
   const lamp = (t) => { const k = tone(S.get(t.id)); return `<i class="lamp ${k}" role="img" aria-label="${{ y: "Strong", h: "Learning", x: "Weak" }[k] || "Not started"}"></i>`; };
   page(`<main class="pg learn" data-s="${sub}"><div class="lt"><div class="tabs" role="group" aria-label="Class">${Object.entries(NAMES).map(([k, n]) => `<a href="#/learn/${k}" data-s="${k}"${k === sub ? ' aria-current="true"' : ""}>${n}</a>`).join("")}</div>${finder(sub)}</div>
     <div class="street"><canvas aria-hidden="true"></canvas><p><b>${lit} of ${on1.length}</b> houses lit</p></div>
-    <div class="lg"><aside><a class="go ch nx" href="#/topic/${nx.id}"><span>Next</span>${esc(nx.title)}</a>
+    <div class="lg"><aside><button class="go ch nx" id="now"><span>Start now</span>${esc(nx.title)}</button>
       <div class="tools"><button class="ch b2" id="hard">${icon("flame")}Hard mix, every unit so far</button>${bad ? `<button class="ch b2 bad" id="wr">${icon("rotate-ccw")}My mistakes, ${bad}</button>` : ""}${cards ? `<a class="ch b2" href="#/cards/${sub}">${icon("layers")}Term cards</a>` : ""}${more}</div></aside>
     <div class="us">${units.map((u) => { const ts = l.filter((t) => t.unit === u); return `<section class="unit"><h2>${u ? `Unit ${u}. ` : ""}${esc(uname(u))}</h2><div class="list">${ts.map((t) => `<a class="tp${reached(t) ? "" : " off"}" href="#/topic/${t.id}">${lamp(t)}<b>${esc(t.no)}</b><span>${esc(t.title)}</span><em>${pct(S.get(t.id))}</em></a>`).join("")}</div></section>`; }).join("")}</div></div></main>`, { menu: "Learn" });
   onLeave(street($(".street canvas"), on1.map((t) => tone(S.get(t.id)))));
   wireFinder(sub);
+  on("#now", () => practice(nx, "#/learn/" + sub));
   on("#hard", () => startRun(hardMix(sub), { title: "Hard mix", back: "#/learn/" + sub }));
   on("#wr", () => startRun(wrongIds(sub).slice(0, 20).map((i) => items.get(i)), { mode: "mistakes", title: "My mistakes", back: "#/learn/" + sub }));
   on("#ev", () => startRun(freshest((byTopic.get("macro-3.3") || []).filter((q) => q.id.startsWith("me"))).slice(0, 10), { title: "Which curve moves", back: "#/learn/macro" }));
@@ -38,8 +42,9 @@ export function topic(id) {
   const all = byTopic.get(id) || [], of = (k) => all.filter((q) => q.type === k), s = skills().get(id), les = lessonsOf(id), back = "#/topic/" + id;
   const sets = [["mcq", "Practice", 10], ["puzzle", "Quick puzzles", 10], ["frq", "Written questions", 1]].filter(([k]) => of(k).length);
   page(`<main class="pg" data-s="${t.subject}"><a class="tb" href="#/learn/${t.subject}">${icon("arrow-left")}${NAMES[t.subject]}</a><h1>${esc(t.title)}</h1><p class="m">${t.subject === "calc" ? "Class note " : ""}${esc(t.no)}${s ? `. ${s.right} of ${s.n} right so far` : ""}</p>
-    <div class="cols"><section><h2>Lesson</h2>${les.length ? les.map((l) => `<a class="ch set" href="#/lesson/${l.id}">${icon("book-open")}<b>${esc(l.title || t.title)}</b>${doneLesson(l.id) ? icon("check") : icon("chevron-right")}</a>`).join("") : `<p class="m">No lesson yet.</p>`}</section>
-    <section><h2>Questions</h2>${sets.map(([k, n, c]) => `<button class="ch set" data-k="${k}" data-c="${c}">${icon(k === "frq" ? "pen-line" : "play")}<b>${n}</b><em>${of(k).length}</em></button>`).join("")}${of("mcq").some((q) => q.level === 3) ? `<button class="ch set" data-k="hard" data-c="10">${icon("play")}<b>Only hard ones</b><em>${of("mcq").filter((q) => q.level === 3).length}</em></button>` : ""}</section></div></main>`, { menu: "Learn" });
+    <div class="pick1">${of("mcq").length ? `<button class="go ch" data-k="mcq" data-c="10">Start<span>${Math.min(10, of("mcq").length)} questions</span></button>` : ""}
+    ${les.map((l) => `<a class="ch set" href="#/lesson/${l.id}">${icon("book-open")}<b>${les.length > 1 ? esc(l.title || t.title) : "Read the lesson"}</b>${doneLesson(l.id) ? icon("check") : icon("chevron-right")}</a>`).join("")}
+    <div class="more1">${sets.filter(([k]) => k !== "mcq").map(([k, n, c]) => `<button class="ch b2" data-k="${k}" data-c="${c}">${n}<em>${of(k).length}</em></button>`).join("")}${of("mcq").some((q) => q.level === 3) ? `<button class="ch b2" data-k="hard" data-c="10">Only hard ones<em>${of("mcq").filter((q) => q.level === 3).length}</em></button>` : ""}</div></div></main>`, { menu: "Learn" });
   on("[data-k]", (b) => { const k = b.dataset.k, l = k === "hard" ? of("mcq").filter((q) => q.level === 3) : of(k); startRun(freshest(l).slice(0, +b.dataset.c), { title: t.title, back }); });
 }
 
@@ -60,12 +65,12 @@ const checks = (find, c) => on(".ck .o", (b) => { const w = b.closest(".ck"), x 
 export function lesson(id) {
   const l = lessons.find((x) => x.id === id); if (!l) return go("#/learn");
   const t = topics.get(l.topic), c = t.subject === "calc", from = sessionStorage.getItem("lessonBack"); sessionStorage.removeItem("lessonBack");
-  page(`<main class="pg les" data-s="${t.subject}"><a class="tb" id="bk" href="${from || "#/topic/" + t.id}">${icon("arrow-left")}${from ? "Back to the question" : `${NAMES[t.subject]} ${esc(t.no)}`}</a><h1>${esc(l.title || t.title)}</h1><div class="flow">${l.blocks.map((b, i) => block(b, i, c)).join("")}</div>
-    <div class="row end"><button class="go ch" id="dn">${from ? "Back to the question" : "Practice this"}</button></div></main>`, { menu: "Learn" });
+  page(`<main class="pg les" data-s="${t.subject}"><a class="tb" id="bk" href="${from || "#/topic/" + t.id}">${icon("arrow-left")}${from ? "Back to the question" : `${NAMES[t.subject]} ${esc(t.no)}`}</a><h1>${esc(l.title || t.title)}</h1>${from ? "" : `<button class="go ch dn">Practice this</button>`}<div class="flow">${l.blocks.map((b, i) => block(b, i, c)).join("")}</div>
+    <div class="row end"><button class="go ch dn" id="dn">${from ? "Back to the question" : "Practice this"}</button></div></main>`, { menu: "Learn" });
   const spot = sessionStorage.getItem("lessonAt"); sessionStorage.removeItem("lessonAt");
   if (spot) { const el = $(`[data-b="${spot}"]`); if (el) { el.classList.add("here"); el.scrollIntoView({ block: "center" }); } }
   checks((i) => l.blocks[+i], c);
-  on("#dn", () => { if (!doneLesson(id)) add({ kind: "lesson", lesson: id, skill: t.id, subject: t.subject }); from ? go(from) : startRun(freshest((byTopic.get(t.id) || []).filter((q) => q.type === "mcq")).slice(0, 10), { title: t.title, back: "#/topic/" + t.id }); });
+  on(".dn", () => { if (!doneLesson(id)) add({ kind: "lesson", lesson: id, skill: t.id, subject: t.subject }); from ? go(from) : practice(t, "#/topic/" + t.id); });
 }
 
 // ---------- every lesson of a class on one page ----------

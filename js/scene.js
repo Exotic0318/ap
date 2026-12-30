@@ -36,19 +36,19 @@ let rz; addEventListener('resize', () => { if (!on) return; clearTimeout(rz); rz
 
 // The street on the Learn page after dark. One house for every topic, its window lights up while you learn.
 export function street(cv, tones) {
-  const c = cv.getContext("2d"), wall = ["#4d3f6b", "#5c4672", "#46406c", "#6a4a70"], roof = ["#382e52", "#473558", "#332f54", "#523859"];
+  const c = cv.getContext("2d"), wall = ["#c9805c", "#d9a066", "#5f8f8a", "#b8655a"], roof = ["#7d4238", "#8a5636", "#35595a", "#6e3a3a"];
   const draw = () => {
     const w = cv.clientWidth, h = cv.clientHeight; if (!w) return; const n = tones.length, p = w < 600 ? 2 : 4, Wd = (cv.width = Math.ceil(w / p)), Hd = (cv.height = Math.ceil(h / p)), q = Hd - 6;
     const r = (f, a, b, d, e) => { c.fillStyle = f; c.fillRect(Math.round(a), Math.round(b), Math.round(d), Math.round(e)); };
-    const sky = ["#252243", "#30294f", "#40315d", "#573c69", "#744a72", "#96606f"]; for (let y = 0; y < q; y += 2) r(sky[Math.min(5, Math.floor((y / q) * 6))], 0, y, Wd, 2);
-    for (let i = 0; i < Wd / 7; i++) if ((i * 53) % Wd > 190 / p + 8 || (i * 29) % Math.max(1, q * 0.45) > 44 / p) r(i % 3 ? "#8a7fae" : "#efe3c8", (i * 53) % Wd, (i * 29) % Math.max(1, q * 0.45), 1, 1);
+    const sky = ["#14202e", "#182a3b", "#1e3649", "#274657", "#345a66", "#4a7274"]; for (let y = 0; y < q; y += 2) r(sky[Math.min(5, Math.floor((y / q) * 6))], 0, y, Wd, 2);
+    for (let i = 0; i < Wd / 7; i++) if ((i * 53) % Wd > 190 / p + 8 || (i * 29) % Math.max(1, q * 0.45) > 44 / p) r(i % 3 ? "#7f97a8" : "#efe3c8", (i * 53) % Wd, (i * 29) % Math.max(1, q * 0.45), 1, 1);
     for (const [a, b, d, e] of [[0, 1, 7, 5], [1, 0, 5, 7]]) r("#f6e6bd", Wd - 18 + a, 4 + b, d, e);
-    for (let i = 0; i < Wd; i++) { const k = 9 + 5 * Math.sin(i / 23) + 2.5 * Math.sin(i / 9 + 1); r("#4a3860", i, q - k, 1, k); }
+    for (let i = 0; i < Wd; i++) { const k = 9 + 5 * Math.sin(i / 23) + 2.5 * Math.sin(i / 9 + 1); r("#22404a", i, q - k, 1, k); }
     const step = Math.min(18, (Wd - 8) / n), hw = Math.max(4, Math.floor(step * 0.78)), left = (Wd - step * n) / 2;
     tones.forEach((t, i) => { const a = left + i * step + (step - hw) / 2, k = hw + 2 + ((i * 7) % 5), y = q - k, v = i % 4, lit = t === "y", half = t === "h", s = Math.max(2, Math.round(hw * 0.34));
       r(wall[v], a, y, hw, k); for (let j = 0; j < Math.ceil(hw / 3); j++) r(roof[v], a + j - 1, y - 1 - j, hw + 2 - 2 * j, 1);
-      r(lit ? "#ffe09a" : half ? "#c98f5c" : "#29243f", a + (hw - s) / 2, y + 2, s, s); if (hw > 8) r("#29243f", a + hw / 2 - 1, q - 4, 2, 4); if (lit) r("#ffd27a77", a + (hw - s) / 2, q + 3, s, 1); });
-    r("#322b4c", 0, q, Wd, 2); r("#25213c", 0, q + 2, Wd, 4);
+      r(lit ? "#ffe09a" : half ? "#c98f5c" : "#2b2320", a + (hw - s) / 2, y + 2, s, s); if (hw > 8) r("#2b2320", a + hw / 2 - 1, q - 4, 2, 4); if (lit) r("#ffd27a77", a + (hw - s) / 2, q + 3, s, 1); });
+    r("#2a3436", 0, q, Wd, 2); r("#1c2527", 0, q + 2, Wd, 4);
   };
   const o = new ResizeObserver(draw); o.observe(cv); return () => o.disconnect();
 }
