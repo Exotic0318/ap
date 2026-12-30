@@ -26,12 +26,12 @@ function wire() {
 export function home() {
   const t = nextTest(), x = main(), S = skills();
   const test = t ? `${NAMES[t.subject]} ${t.title} ${when(daysTo(t.date))}` : "Ready when you are";
-  const row = (s) => { const l = ofSubject(s).filter(reached), n = l.find((q) => tone(S.get(q.id)) !== "y") || l[0], ok = l.filter((q) => tone(S.get(q.id)) === "y").length;
-    return `<a data-s="${s}" href="#/learn/${s}"><b>${NAMES[s]}</b><span>Next ${esc(n.title)}</span><em aria-label="${ok} of ${l.length} topics strong"><i class="dots">${l.map((q) => `<i class="${tone(S.get(q.id))}"></i>`).join("")}</i></em></a>`; };
-  page(`<main id="home"><div class="banner"><canvas id="sky" aria-hidden="true"></canvas><h1 class="logo">Lamplight</h1></div><div class="hm">${finder()}
-    <section class="hero"><h2>${esc(test)}</h2><button class="go ch" id="main">${x.label}<span>${x.sub}</span></button>
-      <div class="also"><button id="hard">Hard mix</button>${x.m ? `<button id="mk">Continue the mock</button>` : ""}${x.r ? `<button id="fresh">New set</button>` : ""}</div></section>
-    <section class="cl3">${SUBJ.map(row).join("")}</section></div></main>`, { menu: "Today", kind: "town" });
-  startScene($("#sky"), rightCount());
+  const col = (s) => { const l = ofSubject(s).filter(reached), n = l.find((q) => tone(S.get(q.id)) !== "y") || l[0], c = (k) => l.filter((q) => tone(S.get(q.id)) === k).length, e = nextTest(s), y = c("y"), h = c("h");
+    return `<a data-s="${s}" href="#/learn/${s}"><b>${NAMES[s]}</b>${e ? `<small>${esc(e.title)} ${when(daysTo(e.date))}</small>` : ""}<span>${esc(n.title)}</span><i class="bar" aria-hidden="true"><i style="width:${(y / l.length) * 100}%"></i><i style="width:${(h / l.length) * 100}%"></i></i><em>${y} of ${l.length} topics strong</em></a>`; };
+  page(`<main id="home"><canvas id="sky" aria-hidden="true"></canvas><p class="logo">Lamplight</p><div class="hm">
+    <section class="hero"><h1>${esc(test)}</h1><button class="go ch" id="main">${x.label}<span>${x.sub}</span></button></section>${finder()}
+    <div class="also"><button id="hard">Hard mix</button>${x.m ? `<button id="mk">Continue the mock</button>` : ""}${x.r ? `<button id="fresh">New set</button>` : ""}</div>
+    <div class="quay"></div><section class="cl3" aria-label="Classes">${SUBJ.map(col).join("")}</section></div></main>`, { menu: "Today", kind: "town" });
+  startScene($("#sky"), rightCount(), () => $(".quay").offsetTop + $(".quay").offsetHeight - 116, () => { const h = $("#home").getBoundingClientRect(), b = $(".also").getBoundingClientRect(), a = $("#main").getBoundingClientRect(); return [a.right - h.left + 16, b.bottom - h.top + 8]; });
   wire();
 }
