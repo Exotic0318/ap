@@ -4,10 +4,9 @@ import { stopScene } from "./scene.js";
 import { drawGraphs } from "./draw.js";
 export const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const app = $("#app");
-// Inside Kuzgun the site runs in a frame. Its menu moves to the top, and Kuzgun hides its own menu during a question.
+// Inside Kuzgun the site runs in a frame. Kuzgun hides its own menu there, so this menu gets one more item that leads back.
 const inside = window !== window.parent;
 if (inside) document.documentElement.classList.add("in");
-if (inside && window.name === "full") document.documentElement.classList.add("full");
 let clean = null;
 export const onLeave = (f) => (clean = f);
 export const go = (hash) => { if (location.hash === hash) dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = hash; };
@@ -15,8 +14,9 @@ const MENU = [["#/", "sunset", "Today"], ["#/learn", "book-open", "Learn"], ["#/
 export function page(html, { menu = "", kind = "" } = {}) {
   if (clean) { clean(); clean = null; } stopScene(); $$("dialog").forEach((d) => d.remove());
   document.body.className = kind;
-  app.innerHTML = (kind.includes("quiz") ? "" : `<nav aria-label="Main">${MENU.map(([h, i, n]) => `<a href="${h}"${menu === n ? ' aria-current="page"' : ""}>${icon(i)}<span>${n}</span></a>`).join("")}</nav>`) + html;
+  app.innerHTML = (kind.includes("quiz") ? "" : `<nav aria-label="Main">${inside ? `<button id="out">${icon("calendar")}<span>Takvim</span></button>` : ""}${MENU.map(([h, i, n]) => `<a href="${h}"${menu === n ? ' aria-current="page"' : ""}>${icon(i)}<span>${n}</span></a>`).join("")}</nav>`) + html;
   if (inside) parent.postMessage({ ap: kind || "page" }, location.origin);
+  on("#out", () => parent.postMessage({ ap: "leave" }, location.origin));
   drawGraphs(app); scrollTo(0, 0);
 }
 export function on(sel, fn) { $$(sel, app).forEach((b) => b.addEventListener("click", (e) => fn(b, e))); }

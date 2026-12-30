@@ -26,10 +26,10 @@ function wire() {
 export function home() {
   const t = nextTest(), x = main(), S = skills();
   const test = t ? `${NAMES[t.subject]} ${t.title} ${when(daysTo(t.date))}` : "";
-  const extra = `${x.m ? `<button class="ch b2" id="mk">Continue the mock</button>` : ""}${x.r ? `<button class="ch b2" id="fresh">New set</button>` : ""}`;
-  page(`<canvas id="sky" aria-hidden="true"></canvas><main id="home"><div class="hero"><h1 class="logo" aria-label="Lamplight">${[..."Lamplight"].map((c, i) => `<span aria-hidden="true" style="--i:${i}">${c}</span>`).join("")}</h1>${test ? `<p class="pill">${esc(test)}</p>` : ""}</div>${finder()}
-    <div id="dock"><button class="go ch" id="main">${x.label}<span>${x.sub}</span></button><button class="ch b2" id="hard">Hard mix, every unit so far</button>${extra}
-    ${SUBJ.map((s) => { const l = ofSubject(s).filter(reached), ok = l.filter((q) => tone(S.get(q.id)) === "y").length; return `<a class="ch t" data-s="${s}" href="#/learn/${s}"><b>${NAMES[s]}</b><span>${ok} of ${l.length} strong</span></a>`; }).join("")}</div></main>`, { menu: "Today", kind: "town" });
+  const extra = `<button id="hard">Hard mix</button>${x.m ? `<button id="mk">Continue the mock</button>` : ""}${x.r ? `<button id="fresh">New set</button>` : ""}`;
+  page(`<canvas id="sky" aria-hidden="true"></canvas><main id="home"><div class="hero"><h1 class="logo" aria-label="Lamplight">${[..."Lamplight"].map((c, i) => `<span aria-hidden="true" style="--i:${i}">${c}</span>`).join("")}</h1>${test ? `<p class="soon">${esc(test)}</p>` : ""}</div>${finder()}
+    <div id="dock"><button class="go ch" id="main">${x.label}<span>${x.sub}</span></button><div class="also">${extra}</div>
+    <div class="also cls">${SUBJ.map((s) => { const l = ofSubject(s).filter(reached), ok = l.filter((q) => tone(S.get(q.id)) === "y").length; return `<a data-s="${s}" href="#/learn/${s}"><b>${NAMES[s]}</b> ${ok}/${l.length}</a>`; }).join("")}</div></div></main>`, { menu: "Today", kind: "town" });
   startScene($("#sky"), rightCount());
   wire();
 }
