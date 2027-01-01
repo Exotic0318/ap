@@ -165,7 +165,7 @@ function goal(o) {
   if (o.house) { const h = find(o.house); if (h) { const s = W.isl[h.s], x = s.x + h.x, z = s.z + h.z, w = h.r + 1.3; return fit([V(x - w, h.y, z), V(x + w, h.y, z), V(x, h.y + W.sets[h.k].top + 0.7, z), V(x, h.y - 0.2, z + 1.5)], 0.32, 0.5, 0.92); } }
   const s = o.focus && W.isl.find((x) => x.c.id === o.focus);
   if (s) return o.near ? fit([...shore(s, 3, 1.25), V(s.x - s.R - 2.5, 0, s.z), V(s.x + s.R + 2.5, 0, s.z)], 0.1, 0.62, 0.98) : fit([...shore(s, 3.6), V(s.x - s.R * 1.25, 0, s.z), V(s.x + s.R * 1.25, 0, s.z)], 0.22, 0.62, 0.95);
-  const pts = W.isl.flatMap((x) => shore(x, 5)); return fit(pts, 0.1, aspect() > 1.3 ? 0.74 : 0.86, 0.96);
+  const pts = W.isl.flatMap((x) => shore(x, 5)); return fit(pts, 0.1, aspect() > 1.3 ? 0.74 : 0.86, 0.94);
 }
 function fly(to, fast) { if (!W.view || fast || calm.matches) { W.view = { ...to, at: to.at.clone() }; W.trip = null; return; } W.trip = { a: { ...W.view, at: W.view.at.clone() }, b: to, t: performance.now(), ms: 1100 }; }
 function camera(now) {
@@ -181,12 +181,12 @@ function under(e) {
   if (W.opt.focus && !W.opt.near) { const h = hit(); if (h && W.isl[h.s].c.id === W.opt.focus) return { house: W.house.indexOf(h) }; }
   const h = ray.intersectObjects(W.isl.map((s) => s.all), true)[0]; let o = h?.object; while (o && !W.isl.some((s) => s.all === o)) o = o.parent; const hh = o ? null : hit(), s = o ? W.isl.find((x) => x.all === o) : hh ? W.isl[hh.s] : null; return s ? { isl: s } : {};
 }
-export function hot(id) { if (!W) return; W.hot = id; W.isl.forEach((s) => s.el.classList.toggle("hot", s.c.id === id)); document.querySelectorAll("[data-stop]").forEach((a) => a.classList.toggle("hot", a.dataset.stop === id)); }
+export function hot(id) { if (!W) return; W.moved = performance.now(); W.hot = id; W.isl.forEach((s) => s.el.classList.toggle("hot", s.c.id === id)); document.querySelectorAll("[data-stop]").forEach((a) => a.classList.toggle("hot", a.dataset.stop === id)); }
 export function lift(id) { if (!W) return; const h = id && find(id); W.hover = h ? W.house.indexOf(h) : null; tipFor(); }
 function tipFor() { const h = W.hover !== null && W.house[W.hover]; W.tip.hidden = !h || !!W.opt.house; if (h) { W.tip.textContent = `${h.t.no ? h.t.no + " " : ""}${h.t.title}`; W.tip.href = h.t.href; W.tip.dataset.s = W.list[h.s].id; } document.querySelectorAll("a.tp.hot").forEach((a) => a.classList.remove("hot")); if (h) (document.querySelector(`a.tp[data-h="${h.t.id}"]`) || document.querySelector(`a.tp[href="${h.t.href}"]`))?.classList.add("hot"); }
 function listen() {
   const c = W.canvas; let d = null;
-  c.addEventListener("pointermove", (e) => { if (d) { const x = e.clientX - d.x; if (!d.go && Math.abs(x) > 6) { d.go = 1; c.setPointerCapture(e.pointerId); } if (d.go && !W.opt.near && !W.trip) W.view.yaw = d.yaw - x * 0.006; return; } if (e.pointerType !== "mouse") return; W.ask = e; });
+  c.addEventListener("pointermove", (e) => { if (d) { const x = e.clientX - d.x; if (!d.go && Math.abs(x) > 6) { d.go = 1; c.setPointerCapture(e.pointerId); } if (d.go) W.moved = performance.now(); if (d.go && !W.opt.near && !W.trip) W.view.yaw = d.yaw - x * 0.006; return; } if (e.pointerType !== "mouse") return; W.ask = e; });
   c.addEventListener("pointerdown", (e) => { d = { x: e.clientX, y: e.clientY, yaw: W.view?.yaw || 0 }; });
   const end = (e) => { if (!d) return; const go = d.go, dx = e.clientX - d.x; d = null; if (e.type === "pointercancel") return; if (go) { if (W.opt.near && Math.abs(dx) > 36) step(dx < 0 ? 1 : -1); return; } const u = under(e);
     if (u.house !== undefined) { const h = W.house[u.house]; if (e.pointerType === "mouse" || W.hover === u.house) location.hash = h.t.href; else { W.hover = u.house; tipFor(); } } else if (u.isl && u.isl.c.id !== W.opt.focus) location.hash = u.isl.c.href; else if (u.isl && W.opt.near) location.hash = u.isl.c.href; else { W.hover = null; tipFor(); } };
@@ -196,9 +196,11 @@ function listen() {
 export function step(n) { const i = W.isl.findIndex((s) => s.c.id === W.opt.focus), k = (i + n + W.isl.length) % W.isl.length; W.opt.focus = W.isl[k].c.id; fly(goal(W.opt)); W.opt.onStop?.(W.opt.focus); }
 
 // ---------- every frame ----------
+const focused = () => { try { return parent.document.hasFocus(); } catch { return document.hasFocus(); } };
 function loop() {
-  requestAnimationFrame(loop); if (!W.host?.isConnected || document.hidden || (window.__off && !(W.warm > 0)) || !W.seen || !W.gl || !W.gulls || !W.ferry || !W.spot || !W.stops) return; const now = performance.now(), busy = W.trip || W.party || W.ask || W.warm > 0 || W.hover !== W.wasHover; if (W.warm > 0) W.warm--;
-  if (!busy && now - (W.last || 0) < 15) return; speed(now); const dt = Math.min(0.1, (now - (W.last || now)) / 1000); W.last = now; const t = calm.matches ? 3 : (now - W.t0) / 1000; W.wasHover = W.hover;
+  requestAnimationFrame(loop); if (!W.host?.isConnected || document.hidden || (window.__off && !(W.warm > 0)) || !W.seen || !W.gl || !W.gulls || !W.ferry || !W.spot || !W.stops) return; const now = performance.now(), busy = W.trip || W.party || W.ask || W.warm > 0 || W.hover !== W.wasHover || now - (W.moved || 0) < 900; if (W.ask) W.moved = now; if (focused()) W.seenAt = now; if (W.warm > 0) W.warm--;
+  if (!busy && now - (W.seenAt || 0) > 2500) return; if (now - (W.last || 0) < (busy ? 15 : 31)) return;      // cool computer: 60 pictures a second only while something moves, 30 at rest, none when another window is used
+  if (busy) speed(now); else W.n = W.sum = 0; const dt = Math.min(0.1, (now - (W.last || now)) / 1000); W.last = now; const t = calm.matches ? 3 : (now - W.t0) / 1000; W.wasHover = W.hover;
   if (Math.abs(W.night - W.toNight) > 0.001) { W.night += Math.sign(W.toNight - W.night) * Math.min(Math.abs(W.toNight - W.night), calm.matches ? 1 : dt * 2); paint(); W.warm = 4; }
   if (W.ask && W.view) { const u = under(W.ask); W.ask = null; W.point = ray.ray.intersectPlane(GROUND, V()); W.canvas.style.cursor = u.house !== undefined || u.isl ? "pointer" : "grab"; const h = u.house ?? null; if (h !== W.hover) { W.hover = h; tipFor(); } const id = u.isl?.c.id || null; if (id !== (W.hot || null)) hot(id); }
   let mv = false; W.house.forEach((h, i) => { const to = i === W.hover ? 1 : 0; if (h.up !== to && W.party?.i !== i) { h.up += (to - h.up) * Math.min(1, dt * 14); if (Math.abs(h.up - to) < 0.01) h.up = to; mv = true; } });
@@ -223,12 +225,12 @@ function beam(t, dt) {
 }
 const P = V();
 function tags() {
-  const show = !W.opt.house && (!W.opt.focus || W.opt.near); W.isl.forEach((s) => { const e = s.el; if (!show || (W.opt.near && s.c.id !== W.opt.focus)) { e.hidden = true; return; } if (W.opt.near) { e.hidden = false; e.style.transform = "translate(12px,12px)"; return; } P.set(s.x - 1.6, 0, s.z + s.R + 3.7).project(W.cam); const x = ((P.x + 1) / 2) * W.w, y = ((1 - P.y) / 2) * W.h; e.hidden = P.z > 1 || x < -60 || x > W.w + 60 || y < -20 || y > W.h + 20; e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; });
+  const show = !W.opt.house && (!W.opt.focus || W.opt.near); W.isl.forEach((s) => { const e = s.el; if (!show || (W.opt.near && s.c.id !== W.opt.focus)) { e.hidden = true; return; } if (W.opt.near) { e.hidden = false; e.style.transform = "translate(12px,12px)"; return; } P.set(s.x - 1.6, 0, s.z + s.R + 3.7).project(W.cam); let x = ((P.x + 1) / 2) * W.w; const y = ((1 - P.y) / 2) * W.h, half = (s.half ||= e.offsetWidth / 2) + 8; if (x > half - 48 && x < W.w - half + 48) x = Math.min(W.w - half, Math.max(half, x)); e.hidden = P.z > 1 || x < -60 || x > W.w + 60 || y < -20 || y > W.h + 20; e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`; });
   if (!W.tip.hidden) { const h = W.house[W.hover], s = W.isl[h.s]; P.set(s.x + h.x, h.y + W.sets[h.k].top + (h.t.tone === "y" ? 1 : 0.5), s.z + h.z).project(W.cam); const half = W.tip.offsetWidth / 2 + 8, x = Math.min(W.w - half, Math.max(half, ((P.x + 1) / 2) * W.w)), y = Math.max(44, ((1 - P.y) / 2) * W.h); W.tip.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; }
 }
 // slow devices get fewer pixels instead of fewer pictures
 function speed(now) { const d = now - (W.last || now); if (d <= 0 || d > 250) { W.n = W.sum = 0; return; } W.n = (W.n || 0) + 1; W.sum = (W.sum || 0) + d; if (W.n < 45) return; const ms = W.sum / W.n; W.n = W.sum = 0; if (ms > 21 && (W.q || 1) > 0.55) { W.q = (W.q || 1) * 0.82; W.w = 0; if (measure()) W.warm = 2; } }
-function measure() { const w = W.host.clientWidth, h = W.host.clientHeight; if (!w || !h || (w === W.w && h === W.h)) return false; W.w = w; W.h = h; W.r.setPixelRatio(Math.max(0.9, Math.min(devicePixelRatio || 1, w < 600 ? 2 : 1.75) * (W.q || 1))); W.r.setSize(w, h); W.cam.aspect = w / h; if (!W.opt.focus) place(colsFor(W.isl.length, w / h)); else if (!W.cols) place(colsFor(W.isl.length, 1)); return true; }
+function measure() { const w = W.host.clientWidth, h = W.host.clientHeight; if (!w || !h || (w === W.w && h === W.h)) return false; W.w = w; W.h = h; W.r.setPixelRatio(Math.max(0.9, Math.min(devicePixelRatio || 1, w < 600 ? 2 : 1.5) * (W.q || 1))); W.r.setSize(w, h); W.cam.aspect = w / h; if (!W.opt.focus) place(colsFor(W.isl.length, w / h)); else if (!W.cols) place(colsFor(W.isl.length, 1)); return true; }
 
 // puts the town into a page. o: focus (a class), house (a topic), near (phone, one stop at a time), stop (where the ferry waits), party (topic that just got its light)
 // eleven names on a phone need short ones

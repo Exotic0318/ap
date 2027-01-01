@@ -27,11 +27,11 @@ function run(f, m) {
   f.oninput = (e) => { const c = e.target.dataset.c; if (c) { v[c] = +e.target.value; tell(); wake(); } };
   f.onclick = (e) => { const b = e.target.closest("button[data-c]"); if (b) { v[b.dataset.c] = b.dataset.v; tell(); wake(); } };
   let w = 0, h = 0, id = 0, last = 0, t = 0, seen = true, warm = 60, d = null, done = false;
-  const size = () => { w = box.clientWidth; h = box.clientHeight; if (!w || !h) return; r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); r.setSize(w, h, false); cam.aspect = w / h; wake(); };
+  const size = () => { w = box.clientWidth; h = box.clientHeight; if (!w || !h) return; r.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75)); r.setSize(w, h, false); cam.aspect = w / h; wake(); };
   canvas.onpointerdown = (e) => { d = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch }; }; canvas.onpointermove = (e) => { if (!d) return; const x = e.clientX - d.x; if (!d.go && Math.abs(x) > 6) { d.go = 1; canvas.setPointerCapture(e.pointerId); } if (!d.go) return; const lim = m.view.turn ?? Math.PI; view.yaw = Math.max(home - lim, Math.min(home + lim, d.yaw - x * 0.009)); if (e.pointerType === "mouse") view.pitch = Math.max(0.05, Math.min(1.2, d.pitch + (e.clientY - d.y) * 0.006)); wake(); }; canvas.onpointerup = canvas.onpointercancel = () => (d = null);
   const P = V();
   function tick(now) {
-    id = 0; if (done) return; const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now; t += dt; if (warm > 0) warm--;
+    id = 0; if (done) return; if (now - last < (warm > 0 ? 15 : 31)) { id = requestAnimationFrame(tick); return; } const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now; t += dt; if (warm > 0) warm--;
     live.update?.(t, dt, v);
     // the whole model fits in both directions, on a phone as well
     const fov = (cam.fov * Math.PI) / 180, need = Math.max(m.view.h || R, (m.view.w || R * 1.4) / cam.aspect), dist = need / 2 / Math.tan(fov / 2) + R * 0.35;
