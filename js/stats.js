@@ -1,6 +1,7 @@
 // Pure sums over the event list.
-import { events, last, onEvent } from "./store.js";
-import { core, extra, topics, items, byTopic, reached, houseOf } from "./content.js";
+import { events, last, onEvent, kv, set } from "./store.js";
+import { core, extra, topics, items, byTopic, reached, houseOf, ext } from "./content.js";
+import { schedule, minutes, inOrder, freeOn } from "./planner.js";
 const DAY = 864e5;
 export const day = (t = Date.now()) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 export const daysTo = (iso) => { const [y, m, d] = iso.split("-").map(Number); return Math.round((new Date(y, m - 1, d) - day()) / DAY); };
@@ -81,6 +82,13 @@ export function hardMix(subject) {
   for (let i = 0; list.length < size && lists.some((l) => l[i]); i++) for (const l of lists) { const q = l[i]; if (q && list.length < size && !stems.has(String(q.stem))) { stems.add(String(q.stem)); list.push(q); } }
   return subject ? shuffle(list) : spread(shuffle(list));
 }
+// "Soru çöz": what the next exam asks. Every topic gets a turn, weak and new ones first. Without an exam: everything reached so far.
+export function examMix(subject, n = 15) {
+  const e = core.events.filter((x) => x.subject === subject && x.date && daysTo(x.date) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0], ids = (e ? e.ids : [...topics.values()].filter((t) => t.subject === subject && reached(t)).map((t) => t.id)).filter((i) => byTopic.has(i));
+  const hs = [...new Set(shuffle(ids).map(houseOf))].map((h) => { const p = known(h.ids); return [h, p === null ? 0.5 : p]; }).sort((a, b) => a[1] - b[1]).map(([h]) => freshest(h.ids.filter((i) => ids.includes(i)).flatMap((i) => byTopic.get(i)).filter((q) => q.type === "mcq"))).filter((l) => l.length);
+  const list = [], stems = new Set(); for (let i = 0; list.length < n && hs.some((l) => l[i]); i++) for (const l of hs) { const q = l[i]; if (q && list.length < n && !stems.has(String(q.stem))) { stems.add(String(q.stem)); list.push(q); } }
+  return shuffle(list);
+}
 // two of the same subject in a row only when there is no other way
 function spread(list) {
   const out = [], rest = [...list], su = (q) => q.topic.split("-")[0];
@@ -91,17 +99,29 @@ function spread(list) {
 
 // The long questions of an exam: one from every group in content/sheet.json, new ones first.
 export const longSet = (subject) => (extra.sheet[subject]?.long || []).map((g) => freshest(g.map((id) => items.get(id)).filter(Boolean))[0]).filter(Boolean);
-// What to do on each day until the exams. Nothing is stored: it follows from the answers, so a missed day moves on by itself.
-// A topic is done after 8 answers, a house with several parts after up to 20, in the two weeks before its exam. The day before an exam is for the mock and the page with everything.
+// What to do on each day until the exams (rules in planner.js). It follows from the answers, so a missed day moves on by itself.
+// Every class gives its exams in the same form, the other classes come from ext.exams. Only the list of today is kept (kv.pd), so it stays the same while you work on it.
+// A topic is done after 8 answers, a house with several parts after up to 20, in the two weeks before its exam.
+const share = (l) => { const x = l.slice(-12); return x.length ? x.filter((a) => a.ok).length / x.length : null; };
+// how well a house is known: his answers in all its parts, null when there are fewer than 3
+export const known = (ids, until = Infinity) => { const l = events.filter((a) => a.item && !a.kind && ids.includes(a.skill) && a.t < until); return l.length < 3 ? null : share(l); };
+export const asked = (ids, from, until = Infinity) => events.filter((a) => a.item && !a.kind && a.mode !== "import" && a.t >= from && a.t < until && ids.includes(a.skill)).length;
+// one exam for the planner. hs: its houses { key, ids, item, was (done before today), done }, eve: the last day
+export function forPlan({ s, id, left, time, hs, eve, exam }) {
+  const now = day(), lev = kv.lev?.[s], all = hs.map((h) => ({ ...h.item, s, key: h.key, ids: h.ids, was: h.was, done: h.done, p: known(h.ids), min: minutes(h.ids.length, known(h.ids), lev) }));
+  // nobody knows his level before the first questions, so a class starts with a short set that has one question of every topic
+  const blind = (until) => hs.filter((h) => !h.ids.some((i) => asked([i], 0, until))).length > hs.length / 2, check = left > 1 && hs.length > 2 && blind(now) ? [{ s, key: "check-" + s, check: s, n: Math.min(15, hs.length), min: 15, p: -1, done: !blind(Infinity) }] : [];
+  const again = [...all].sort((a, b) => (a.p ?? 0.6) - (b.p ?? 0.6)).slice(0, 3).map((t) => ({ ...t, key: "again-" + t.key, again: 1, min: 15, done: asked(t.ids, now) >= 5 }));
+  return { s, id, left, time, exam, topics: [...check, ...inOrder(all.filter((t) => !t.was))], eve: eve.map((x) => ({ ...x, s, min: x.min || 30 })), keep: again };
+}
 export function plan() {
-  const now = day(), days = [], put = (n, x) => (days[n] = days[n] || []).push(x);
-  for (const e of core.events.filter((e) => e.kind === "exam" && e.date && daysTo(e.date) >= 0 && daysTo(e.date) <= 14)) {
-    const left = daysTo(e.date), from = now - (14 - left) * DAY, mine = events.filter((a) => a.item && !a.kind && a.mode !== "import" && a.t >= from);
-    const hs = [...new Set(e.ids.filter((id) => topics.has(id)).map(houseOf))], ids = (h) => h.ids.filter((i) => e.ids.includes(i)), need = (h) => (ids(h).length > 1 ? Math.min(20, ids(h).length * 6) : 8), n = (h, until) => mine.filter((a) => ids(h).includes(a.skill) && a.t < until).length, was = (h) => { const l = events.filter((a) => ids(h).includes(a.skill) && a.item && !a.kind && a.t < now).slice(-12); return l.length ? l.filter((a) => a.ok).length / l.length : 0.6; };
-    const rest = hs.filter((h) => n(h, now) < need(h)).map((h) => [h, was(h)]).sort((a, b) => a[1] - b[1]).map((x) => x[0]), k = Math.max(1, left - 1);
-    if (left > 0) rest.forEach((h, i) => put(Math.floor((i * k) / rest.length), { s: e.subject, id: h.id, title: h.title, done: n(h, Infinity) >= need(h) }));
-    if (left > 0) { const d = Math.max(0, left - 1); put(d, { s: e.subject, mock: e, done: events.some((a) => a.kind === "mock" && a.test === e.id && a.t >= now) }); if (core.sheets.includes(e.subject)) put(d, { s: e.subject, sheet: 1, done: events.some((a) => a.kind === "lesson" && a.lesson === "sheet-" + e.subject && a.t >= now) }); }
-    put(left, { s: e.subject, exam: e });
-  }
-  return Array.from({ length: days.length }, (_, i) => days[i] || []);
+  const now = day(), list = core.events.filter((e) => e.kind === "exam" && e.date && daysTo(e.date) >= 0 && daysTo(e.date) <= 14).map((e) => {
+    const left = daysTo(e.date), from = now - (14 - left) * DAY, hs = [...new Set(e.ids.filter((id) => topics.has(id)).map(houseOf))].map((h) => { const ids = h.ids.filter((i) => e.ids.includes(i)), need = ids.length > 1 ? Math.min(20, ids.length * 6) : 8; return { key: h.id, ids, item: { id: h.id, title: h.title }, was: asked(ids, from, now) >= need, done: asked(ids, from) >= need }; });
+    return forPlan({ s: e.subject, id: e.id, left, time: e.time, hs, exam: { exam: e }, eve: [{ key: "mock-" + e.id, mock: e, min: 40, done: events.some((a) => a.kind === "mock" && a.test === e.id && a.t >= now) }, ...(core.sheets.includes(e.subject) ? [{ key: "sheet-" + e.subject, sheet: 1, min: 20, done: events.some((a) => a.kind === "lesson" && a.lesson === "sheet-" + e.subject && a.t >= now) }] : [])] });
+  }).concat(ext.exams?.() || []);
+  const mark = list.map((e) => e.id + e.left).sort().join() + JSON.stringify(kv.lev || {}), kept = kv.pd?.day === now && kv.pd.mark === mark ? kv.pd : null, hour = new Date().getHours() + new Date().getMinutes() / 60;
+  const days = schedule(list, (d) => freeOn(now + d * DAY + DAY / 2, d ? null : hour), kept?.keys);
+  if (!kept && list.length) set("pd", { day: now, mark, keys: days[0].map((x) => x.key) });
+  list.forEach((e) => days[e.left].push({ s: e.s, ...e.exam }));
+  return days;
 }

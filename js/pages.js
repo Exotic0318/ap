@@ -1,6 +1,6 @@
 // Learn, lessons, cards, formulas, the graph lab, mock setup and history.
 import { kv, set, events, add, backup, merge } from "./store.js";
-import { core, extra, topics, items, byTopic, lessons, NAMES, ext, ofSubject, reached, lessonsOf, housesOf, houseOf, partsOf } from "./content.js";
+import { core, extra, topics, items, byTopic, lessons, NAMES, LABEL, ext, ofSubject, reached, lessonsOf, housesOf, houseOf, partsOf } from "./content.js";
 import { skills, joined, recent, freshest, shuffle, wrongIds, streak, day, daysTo, hardMix, longSet, plan as planDays } from "./stats.js";
 import { text, paras, lines, fig, graph, mathLines, adas, esc, table } from "./draw.js";
 import { page, on, onLeave, $, $$, app, go, mins, toast, dateText, T, loc } from "./ui.js";
@@ -11,6 +11,7 @@ import { place } from "./model.js";
 import { MODELS } from "./models/ap.js";
 import { tone, inExam, classes, when2, stage, link, switcher } from "./town.js";
 import { finder, wireFinder } from "./finder.js";
+import { solve } from "./home.js";
 
 const pct = (s) => (recent(s) === null ? "" : Math.round(recent(s) * 100) + "%");
 const doneLesson = (id) => events.some((e) => e.kind === "lesson" && e.lesson === id);
@@ -139,12 +140,18 @@ export function sheet(sub) {
 }
 // ---------- the days until the exams ----------
 export function plan() {
-  const days = ext.plan ? ext.plan(planDays()) : planDays(), nm = (x) => x.o?.sub || NAMES[x.s], tidy = (x, n) => x.replace(n + ", ", "").replace(n + " ", "").replace(/^./, (c) => c.toLocaleUpperCase(ext.plan ? "tr" : "en"));
-  const title = (x) => (x.o ? x.o.title : x.exam ? `${NAMES[x.s]} ${x.exam.title}` : x.mock ? T(`${NAMES[x.s]} mock`, "Deneme sınavı") : x.sheet ? extra.sheet[x.s]?.title || "" : x.title || topics.get(x.id).title), to = (x) => (x.o ? x.o.href : x.mock ? "#/mock" : x.sheet ? "#/sheet/" + x.s : "#/topic/" + x.id);
-  const date = (i) => new Date(day() + i * 864e5 + 432e5), item = (x) => `<a href="${to(x)}"${x.done ? ' class="ok"' : ""}><i>${x.done ? icon("check") : ""}</i><span>${esc(tidy(title(x), nm(x)))}</span></a>`;
-  const line = (l, i) => { const ex = l.filter((x) => x.exam).sort((a, b) => ((a.exam.time || "") < (b.exam.time || "") ? -1 : 1)), g = new Map(); l.filter((x) => !x.exam).forEach((x) => g.set(x.s, [...(g.get(x.s) || []), x]));
-    return `<section class="dy${i ? "" : " now"}"><h2><b>${date(i).getDate()}</b>${i === 0 ? T("Today", "Bugün") : i === 1 ? T("Tomorrow", "Yarın") : date(i).toLocaleDateString(loc(), { weekday: "long" })}</h2><div>${ex.map((x) => `<a class="ex" data-s="${x.s}" href="${x.o ? x.o.href : "#/learn/" + x.s}"><b>${esc(nm(x))}${T(" exam", " sınavı")}</b><span>${[x.exam.time && T(x.exam.time, x.exam.time.replace(":", ".")), x.exam.room || ext.room?.(x.s, x.exam.date)?.room].filter(Boolean).map(esc).join(", ")}</span></a>`).join("")}${[...g.values()].map((v, k) => { const dn = v.filter((x) => x.done).length; return `<details data-s="${v[0].s}"${i || k ? "" : " open"}><summary><b>${esc(nm(v[0]))}</b><span>${v.slice(0, v.length > 3 ? 2 : 3).map((x) => esc(tidy(title(x), nm(x)))).join(", ")}${v.length > 3 ? T(` and ${v.length - 2} more`, ` ve ${v.length - 2} konu daha`) : ""}</span><em>${dn ? `${dn}/` : ""}${v.length}</em></summary>${v.map(item).join("")}</details>`; }).join("") || (ex.length ? "" : `<p class="m">${T("Nothing left", "Boş")}</p>`)}</div></section>`; };
-  page(`<main class="pg plan"><h1>${T("Plan", "Plan")}</h1>${days.length ? days.map((l, i) => (l.length || !i ? line(l, i) : "")).join("") : `<p class="lead">${T("No exam in the next two weeks.", "Önündeki iki haftada sınav yok.")}</p>`}</main>`, { menu: "Today" });
+  const days = planDays(), tr = !!ext.exams, nm = (x) => x.o?.sub || LABEL[x.s] || NAMES[x.s], tidy = (x, n) => x.replace(n + ", ", "").replace(n + " ", "").replace(/^./, (c) => c.toLocaleUpperCase(tr ? "tr" : "en"));
+  const title = (x) => (x.check ? T("Find your weak topics", "Zayıf konularını bul") : x.o ? x.o.title : x.exam ? `${NAMES[x.s]} ${x.exam.title}` : x.mock ? T(`${NAMES[x.s]} mock`, "Deneme sınavı") : x.sheet ? T(extra.sheet[x.s]?.title || "", "Tek sayfa özet") : x.title || topics.get(x.id).title), to = (x) => (x.o ? x.o.href : x.mock ? "#/mock" : x.sheet ? "#/sheet/" + x.s : "#/topic/" + x.id);
+  const name = (x) => tidy(title(x), nm(x)) + (x.again ? T(", again", ", tekrar") : ""), took = (l) => l.filter((x) => !x.done).reduce((a, x) => a + (x.min || 0), 0), span = (m) => (m < 60 ? T(`${m} min`, `${m} dk`) : (m = Math.round(m / 30) / 2, T(`${m} h`, `${String(m).replace(".", ",")} saat`)));
+  const weak = (x) => (x.p !== undefined && x.p !== null && x.p >= 0 && x.p < 0.7 ? `<em>${T(`${Math.round(x.p * 100)}% right`, `%${Math.round(x.p * 100)} doğru`)}</em>` : "");
+  const date = (i) => new Date(day() + i * 864e5 + 432e5), item = (x) => { const a = `${x.done ? ' class="ok"' : ""}><i>${x.done ? icon("check") : ""}</i><span>${esc(name(x))}</span>${weak(x)}`; return x.check ? `<button data-solve="${x.s}"${a}</button>` : `<a href="${to(x)}"${a}</a>`; };
+  const line = (l, i) => { const ex = l.filter((x) => x.exam).sort((a, b) => ((a.exam.time || "") < (b.exam.time || "") ? -1 : 1)), g = new Map(), m = took(l); l.filter((x) => !x.exam).forEach((x) => g.set(x.s, [...(g.get(x.s) || []), x]));
+    return `<section class="dy${i ? "" : " now"}"><h2><b>${date(i).getDate()}</b>${i === 0 ? T("Today", "Bugün") : i === 1 ? T("Tomorrow", "Yarın") : date(i).toLocaleDateString(loc(), { weekday: "long" })}${m ? `<small>${span(m)}</small>` : ""}</h2><div>${ex.map((x) => `<a class="ex" data-s="${x.s}" href="${x.o ? x.o.href : "#/learn/" + x.s}"><b>${esc(nm(x))}${T(" exam", " sınavı")}</b><span>${[x.exam.time && T(x.exam.time, x.exam.time.replace(":", ".")), x.exam.room || ext.room?.(x.s, x.exam.date)?.room].filter(Boolean).map(esc).join(", ")}</span></a>`).join("")}${[...g.values()].map((v, k) => { const dn = v.filter((x) => x.done).length; return `<details data-s="${v[0].s}"${i || k ? "" : " open"}><summary><b>${esc(nm(v[0]))}</b><span>${v.slice(0, v.length > 3 ? 2 : 3).map((x) => esc(name(x))).join(", ")}${v.length > 3 ? T(` and ${v.length - 2} more`, ` ve ${v.length - 2} konu daha`) : ""}</span><em>${dn ? `${dn}/` : ""}${v.length}</em></summary>${v.map(item).join("")}</details>`; }).join("") || (ex.length ? "" : `<p class="m">${T("Nothing left", "Boş")}</p>`)}</div></section>`; };
+  // his own word for every class. It changes the minutes of a topic until his answers say more
+  const mine = classes().filter((c) => c.left !== null && c.left > 0 && c.left <= 14), lv = kv.lev || {}, W = T(["Hard", "Okay", "Easy"], ["Zor", "Orta", "Kolay"]), own = mine.length ? `<details class="lev"${window.history.state?.lev ? " open" : ""}><summary>${icon("sliders")}${T("How hard is each class for you?", "Hangi ders sana zor?")}</summary>${mine.map((c) => `<div data-s="${c.id}" role="group" aria-label="${esc(c.name)}"><b>${esc(c.name)}</b>${W.map((w, k) => `<button data-c="${c.id}" data-l="${k}" aria-pressed="${(lv[c.id] ?? 1) === k}">${w}</button>`).join("")}</div>`).join("")}</details>` : "";
+  page(`<main class="pg plan"><h1>${T("Plan", "Plan")}</h1>${days.length ? own + days.map((l, i) => (l.length || !i ? line(l, i) : "")).join("") : `<p class="lead">${T("No exam in the next two weeks.", "Önündeki iki haftada sınav yok.")}</p>`}</main>`, { menu: "Today" });
+  on("[data-l]", (b) => { set("lev", { ...lv, [b.dataset.c]: +b.dataset.l }); window.history.replaceState({ ...window.history.state, lev: 1 }, ""); const y = scrollY; plan(); scrollTo(0, y); $(`[data-c="${b.dataset.c}"][data-l="${b.dataset.l}"]`)?.focus({ preventScroll: true }); });
+  on("[data-solve]", async (b) => { try { await solve(b.dataset.solve); } catch { toast(T("The questions did not load. Check your internet and try again.", "Sorular yüklenmedi. İnternetine bak ve tekrar dene.")); } });
 }
 export function lab(n = 0, s = 0) {
   const x = extra.labs[n], [a, r, p] = x[1], tabs = ["Start", "Short run", "Long run", ...(p ? ["Policy"] : [])], v = s ? x[1][s - 1] : [0, 0, 0, "All three curves cross at one point. This is long-run equilibrium.", "PL1", "YF", "natural rate"];
