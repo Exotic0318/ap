@@ -96,7 +96,7 @@ export function bars(b) {
   const key = k > 1 ? `<div class="key">${b.series.map((z, j) => `<span><i style="background:${col[j]}"></i>${esc(z.name)}</span>`).join("")}</div>` : "";
   return box(s + tx(4, 11, b.y, "start", M), b.alt || "Bar graph", "0 0 360 240") + key;
 }
-export const table = (t) => `<div class="tw"><table><tr>${t[0].map((c) => `<th>${plain(c)}</th>`).join("")}</tr>${t.slice(1).map((r) => `<tr>${r.map((c) => `<td>${plain(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+export const table = (t) => `<div class="tw"><table><tr>${t[0].map((c) => `<th>${plain(c)}</th>`).join("")}</tr>${t.slice(1).map((r) => `<tr>${r.map((c) => `<td${/^[-−]?\S{1,6}-?$/.test(String(c)) ? ' class="nw"' : ""}>${plain(c)}</td>`).join("")}</tr>`).join("")}</table></div>`;
 export function fig(f) {
   if (!f) return "";
   if (f.table) return table(f.table);
