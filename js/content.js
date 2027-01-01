@@ -2,6 +2,8 @@
 export let core = null, extra = null, index = null;
 export const topics = new Map(), items = new Map(), byTopic = new Map(), lessons = [];
 export const NAMES = { calc: "Calc AB", macro: "Macro", psych: "Psych" };
+// The copy inside Kuzgun also holds his other classes (okul/). They plug in here, the public AP site leaves this empty.
+export const ext = {}, LABEL = { ...NAMES };
 const get = (f) => fetch("data/" + f).then((r) => { if (!r.ok) throw new Error(f + " " + r.status); return r.json(); });
 let rest = null;
 export async function loadCore() {

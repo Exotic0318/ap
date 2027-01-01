@@ -1,6 +1,6 @@
 // Learn, lessons, cards, formulas, the graph lab, mock setup and history.
 import { kv, set, events, add, backup, merge } from "./store.js";
-import { core, extra, topics, items, byTopic, lessons, NAMES, ofSubject, reached, lessonsOf } from "./content.js";
+import { core, extra, topics, items, byTopic, lessons, NAMES, ext, ofSubject, reached, lessonsOf } from "./content.js";
 import { skills, recent, freshest, shuffle, wrongIds, streak, day, daysTo, hardMix, nextTest, longSet, plan as planDays } from "./stats.js";
 import { text, paras, lines, fig, graph, mathLines, adas, esc, table } from "./draw.js";
 import { page, on, onLeave, $, $$, app, go, mins, toast, dateText } from "./ui.js";
@@ -26,7 +26,7 @@ export function learn(sub = kv.learn || "calc") {
   const uname = (u) => (sub === "calc" ? core.units[u] : sub === "macro" ? ["", "Basic economic concepts", "Indicators and the business cycle", "National income and price"][u] : ["Research methods", "", "Cognition", "Development and learning"][u]);
   const on1 = l.filter(reached), lit = on1.filter((t) => tone(S.get(t.id)) === "y").length, test = nextTest(sub), first = (t) => on1.find((x) => (!test || !t || test.ids.includes(x.id)) && tone(S.get(x.id)) !== "y"), nx = first(true) || first(false) || on1[0];
   const lamp = (t) => { const k = tone(S.get(t.id)); return `<i class="lamp ${k}" role="img" aria-label="${{ y: "Strong", h: "Learning", x: "Weak" }[k] || "Not started"}"></i>`; };
-  page(`<main class="pg learn" data-s="${sub}"><div class="lt"><div class="tabs" role="group" aria-label="Class">${Object.entries(NAMES).map(([k, n]) => `<a href="#/learn/${k}" data-s="${k}"${k === sub ? ' aria-current="true"' : ""}>${n}</a>`).join("")}</div>${finder(sub)}</div>
+  page(`<main class="pg learn" data-s="${sub}">${ext.tabs ? ext.tabs("ap") : ""}<div class="lt"><div class="tabs" role="group" aria-label="Class">${Object.entries(NAMES).map(([k, n]) => `<a href="#/learn/${k}" data-s="${k}"${k === sub ? ' aria-current="true"' : ""}>${n}</a>`).join("")}</div>${finder(sub)}</div>
     <div class="street"><canvas aria-hidden="true"></canvas><p><b>${lit} of ${on1.length}</b> houses lit</p></div>
     <div class="lg"><aside><button class="go ch nx" id="now"><span>Start now</span>${esc(nx.title)}</button>
       <div class="tools"><button class="ch b2" id="hard">${icon("flame")}Hard mix, every unit so far</button>${bad ? `<button class="ch b2 bad" id="wr">${icon("rotate-ccw")}My mistakes, ${bad}</button>` : ""}${sh ? `<a class="ch b2" href="#/sheet/${sub}">${icon("star")}${esc(sh.name)}</a><button class="ch b2" id="lq">${icon("pencil")}${esc(sh.longName)}</button>` : ""}${cards ? `<a class="ch b2" href="#/cards/${sub}">${icon("layers")}Term cards</a>` : ""}${more}</div></aside>
@@ -124,10 +124,13 @@ export function sheet(sub) {
 }
 // ---------- the days until the exams ----------
 export function plan() {
-  const days = planDays(), on1 = (x) => (x.exam ? `${NAMES[x.s]} ${x.exam.title}` : x.mock ? `${NAMES[x.s]} mock` : x.sheet ? extra.sheet[x.s]?.title || "" : topics.get(x.id).title), to = (x) => (x.mock ? "#/mock" : x.sheet ? "#/sheet/" + x.s : "#/topic/" + x.id);
+  // one line for each class: exams first, then what to study
+  const nm = (x) => x.o?.sub || NAMES[x.s], short = (x) => on1(x).replace(nm(x) + ", ", "").replace(nm(x) + " ", "");
+  const byClass = (l) => { const g = new Map(); for (const x of [...l.filter((x) => x.exam).sort((a, b) => (a.exam.time || "") < (b.exam.time || "") ? -1 : 1), ...l.filter((x) => !x.exam)]) { const k = (x.exam ? "!" : "") + x.s; g.set(k, [...(g.get(k) || []), x]); } return [...g.values()].map((v) => v[0].exam ? `<p class="ex" data-s="${v[0].s}">${esc(on1(v[0]))}</p>` : `<p data-s="${v[0].s}"><b>${esc(nm(v[0]))}</b> ${v.map((x) => esc(short(x))).join(", ")}</p>`).join(""); };
+  const days = ext.plan ? ext.plan(planDays()) : planDays(), on1 = (x) => (x.o ? x.o.title : x.exam ? `${NAMES[x.s]} ${x.exam.title}${x.exam.time ? ", " + x.exam.time : ""}` : x.mock ? `${NAMES[x.s]} mock` : x.sheet ? extra.sheet[x.s]?.title || "" : topics.get(x.id).title), to = (x) => (x.o ? x.o.href : x.mock ? "#/mock" : x.sheet ? "#/sheet/" + x.s : "#/topic/" + x.id);
   const name = (i) => (i === 1 ? "Tomorrow" : new Date(day() + i * 864e5 + 432e5).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" }));
-  const row = (x) => (x.exam ? `<b class="ex" data-s="${x.s}">${esc(on1(x))}</b>` : `<a data-s="${x.s}" href="${to(x)}"${x.done ? ' class="ok"' : ""}><i>${x.done ? icon("check") : ""}</i><span>${esc(on1(x))}</span><small>${x.id ? `${NAMES[x.s]} ${esc(topics.get(x.id).no)}` : NAMES[x.s]}</small></a>`);
-  page(`<main class="pg plan"><a class="tb" href="#/">${icon("arrow-left")}Today</a><h1>Plan</h1>${days.length ? `<div class="pl"><section class="now"><h2>Today</h2>${days[0].map(row).join("") || `<p class="m">Nothing left today.</p>`}</section><section class="then">${days.slice(1).map((l, i) => (l.length ? `<div><h3>${name(i + 1)}</h3><p>${l.map((x) => `<span data-s="${x.s}"${x.exam ? ' class="ex"' : ""}>${esc(on1(x))}</span>`).join("")}</p></div>` : "")).join("")}</section></div>` : `<p class="lead">No exam in the next two weeks.</p>`}</main>`, { menu: "Today" });
+  const row = (x) => (x.exam ? `<b class="ex" data-s="${x.s}">${esc(on1(x))}</b>` : `<a data-s="${x.s}" href="${to(x)}"${x.done ? ' class="ok"' : ""}><i>${x.done ? icon("check") : ""}</i><span>${esc(on1(x))}</span><small>${x.o ? esc(x.o.sub) : x.id ? `${NAMES[x.s]} ${esc(topics.get(x.id).no)}` : NAMES[x.s]}</small></a>`);
+  page(`<main class="pg plan"><a class="tb" href="#/">${icon("arrow-left")}Today</a><h1>Plan</h1>${days.length ? `<div class="pl"><section class="now"><h2>Today</h2>${days[0].map(row).join("") || `<p class="m">Nothing left today.</p>`}</section><section class="then">${days.slice(1).map((l, i) => (l.length ? `<div><h3>${name(i + 1)}</h3>${byClass(l)}</div>` : "")).join("")}</section></div>` : `<p class="lead">No exam in the next two weeks.</p>`}</main>`, { menu: "Today" });
 }
 export function lab(n = 0, s = 0) {
   const x = extra.labs[n], [a, r, p] = x[1], tabs = ["Start", "Short run", "Long run", ...(p ? ["Policy"] : [])], v = s ? x[1][s - 1] : [0, 0, 0, "All three curves cross at one point. This is long-run equilibrium.", "PL1", "YF", "natural rate"];
@@ -143,7 +146,7 @@ export function mock() {
   const gen = { calc: [15, 30], macro: [30, 35], psych: [25, 30] };
   Object.entries(gen).forEach(([s, [n, min]]) => tests.push({ id: "all-" + s, s, n, min, title: "Everything so far", ids: ofSubject(s).filter(reached).map((t) => t.id) }));
   const pool = (t) => t.ids.flatMap((i) => (byTopic.get(i) || []).filter((q) => q.type === "mcq" && !(t.s === "calc" && q.calc)));
-  page(`<main class="pg"><h1>Mock</h1>${r ? `<button class="go ch" id="mk">Continue ${esc(r.title)}<span>${mins(r.left)} left</span></button>` : ""}<div class="mocks">${["psych", "macro", "calc"].map((s) => `<section data-s="${s}"><h2>${NAMES[s]}</h2>${tests.filter((t) => t.s === s).map((t) => `<button class="ch set mk" data-id="${t.id}"><b>${esc(t.title)}</b><em>${t.date ? `${daysTo(t.date) === 0 ? "Today" : daysTo(t.date) === 1 ? "Tomorrow" : `In ${daysTo(t.date)} days`}<br>` : ""}${t.n} questions, ${t.min} min${best(t.id) !== null ? `, best ${best(t.id)}%` : ""}</em></button>`).join("")}${extra.sheet[s] ? `<button class="ch set mq" data-l="${s}"><b>${esc(extra.sheet[s].longName)}</b><em>The written part of the exam</em></button>` : ""}</section>`).join("")}</div></main>`, { menu: "Mock" });
+  page(`<main class="pg"><h1>Mock</h1>${r ? `<button class="go ch" id="mk">Continue ${esc(r.title)}<span>${mins(r.left)} left</span></button>` : ""}<div class="mocks">${["psych", "macro", "calc"].map((s) => `<section data-s="${s}"><h2>${NAMES[s]}</h2>${tests.filter((t) => t.s === s).map((t) => `<button class="ch set mk" data-id="${t.id}"><b>${esc(t.title)}</b><em>${t.date ? `${daysTo(t.date) === 0 ? "Today" : daysTo(t.date) === 1 ? "Tomorrow" : `In ${daysTo(t.date)} days`}<br>` : ""}${t.n} questions, ${t.min} min${best(t.id) !== null ? `, best ${best(t.id)}%` : ""}</em></button>`).join("")}${extra.sheet[s] ? `<button class="ch set mq" data-l="${s}"><b>${esc(extra.sheet[s].longName)}</b><em>The written part of the exam</em></button>` : ""}</section>`).join("")}</div>${ext.mocks ? ext.mocks() : ""}</main>`, { menu: "Mock" });
   on(".mq", (b) => long(b.dataset.l, "#/mock"));
   on("#mk", () => resume("mock"));
   on(".mk", (b) => { const t = tests.find((x) => x.id === b.dataset.id);

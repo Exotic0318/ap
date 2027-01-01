@@ -98,7 +98,7 @@ export function plan() {
     const n = (id, until) => mine.filter((a) => a.skill === id && a.t < until).length, was = (id) => { const l = events.filter((a) => a.skill === id && a.item && !a.kind && a.t < now).slice(-12); return l.length ? l.filter((a) => a.ok).length / l.length : 0.6; };
     const rest = e.ids.filter((id) => topics.has(id) && n(id, now) < 8).map((id) => [id, was(id)]).sort((a, b) => a[1] - b[1]).map((x) => x[0]), k = Math.max(1, left - 1);
     if (left > 0) rest.forEach((id, i) => put(Math.floor((i * k) / rest.length), { s: e.subject, id, done: n(id, Infinity) >= 8 }));
-    if (left > 0) { const d = Math.max(0, left - 1); put(d, { s: e.subject, mock: e, done: events.some((a) => a.kind === "mock" && a.test === e.id && a.t >= now) }); put(d, { s: e.subject, sheet: 1, done: events.some((a) => a.kind === "lesson" && a.lesson === "sheet-" + e.subject && a.t >= now) }); }
+    if (left > 0) { const d = Math.max(0, left - 1); put(d, { s: e.subject, mock: e, done: events.some((a) => a.kind === "mock" && a.test === e.id && a.t >= now) }); if (core.sheets.includes(e.subject)) put(d, { s: e.subject, sheet: 1, done: events.some((a) => a.kind === "lesson" && a.lesson === "sheet-" + e.subject && a.t >= now) }); }
     put(left, { s: e.subject, exam: e });
   }
   return Array.from({ length: days.length }, (_, i) => days[i] || []);
