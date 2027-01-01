@@ -44,7 +44,7 @@ export function adas(o) {
     const u = o.quad > 0, k = u ? 60 : -60, pt = (x, y, n, dx, an) => `<circle cx="${x}" cy="${y}" r="5.5" fill="${C}"/><text x="${x + dx}" y="${y + 5}" text-anchor="${an}" style="fill:${C};font-weight:700;font-size:16px">${n}</text>`;
     return box(`${axes}${ends}${ln(170, 22, 170, 200, I)}${tx(170, 14, "LRAS", "middle")}${tx(170, 216, "YF", "middle")}${dn(0, "AD1")}${dn(k, "AD2")}${up(0, "SRAS1")}${up(-k, "SRAS2")}${pt(170, 110, "W", 12, "start")}${pt(170, u ? 62 : 158, "Z", 12, "start")}${u ? pt(200, 86, "X", 12, "start") + pt(140, 86, "Y", -12, "end") : pt(140, 134, "X", -12, "end") + pt(200, 134, "Y", 12, "start")}`, "Graph with two AD curves, two SRAS curves, LRAS and the points W, X, Y and Z");
   }
-  const a = o.a2 || 0, b = o.b2 || 0, mv = a || b, lx = 170 + (o.l || 0) / 2, l2 = o.l2 ? 170 + o.l2 / 2 : 0, ex = 170 + (a + b) / 2, ey = 110 + 0.4 * (b - a), near = (x, y) => Math.abs(x - y) < 1, old = (on, s) => (on ? `<g opacity=".5">${s}</g>` : s);
+  const a = o.a2 || 0, b = o.b2 || 0, mv = a || b, lx = 170 + (o.l || 0) / 2, l2 = o.l2 ? 170 + o.l2 / 2 : 0, ex = 170 + (a + b) / 2, ey = 110 + 0.4 * (b - a), near = (x, y) => Math.abs(x - y) < 1, old = (on, s) => (on ? `<g opacity=".7">${s}</g>` : s);
   const close = mv && Math.abs(ey - 110) > 1 && Math.abs(ey - 110) < 16;      // a small shift needs its labels pushed apart
   const lr = (x, n, an) => ln(x, 22, x, 200, I) + tx(an === "end" ? x + 8 : an === "start" ? x - 8 : x, 14, n, an);
   let s = axes + ends + ln(52, 110, 170, 110, M, 1.3, "3 3") + tx(47, close ? (ey < 110 ? 121 : 106) : 114, o.pl1 || "PL1", "end");

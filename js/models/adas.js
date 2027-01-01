@@ -1,5 +1,5 @@
 // The AD AS graph as a standing board. One curve slides, the ball is the equilibrium, three arrows give the answer for the exam.
-import { T, Kit, box, cyl, cone, ball, lit, glowing } from "../kit.js";
+import { T, Kit, box, cyl, cone, ball, lit, glowing, isNight } from "../kit.js";
 const ink = "#0f3b47", coral = "#cf4636", blue = "#2767b8", gold = "#ffc53d", wood = "#b98249", up = "#ea7f2c", down = "#2f8fa3";
 function word(s, h, color = ink) {
   const c = document.createElement("canvas"), g = c.getContext("2d"), font = `700 64px ${getComputedStyle(document.body).fontFamily}`; g.font = font; c.width = Math.ceil(g.measureText(s).width) + 12; c.height = 84; g.font = font; g.fillStyle = color; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(s, c.width / 2, 45);
@@ -35,7 +35,7 @@ export default {
       const A = new T.Group(), shaft = new T.Mesh(box(1, 0.09, 0.05), glowing(c)), tip = new T.Mesh(cone(0.15, 0.26, 10), glowing(c)); A.add(shaft, tip); A.position.set(1.15, MY + s * SL * 1.15, Z + 0.33); scene.add(A);
       return (x, now) => { g.position.x = x; old.visible = n1.visible = n2.visible = Math.abs(now) > 0; n.visible = !n2.visible; if (s > 0) n2.position.x = HALF + 0.1 + (x < 0 ? (-x / MAX) * 0.38 : 0); const d = Math.sign(x), L = Math.abs(x); A.visible = L > 0.45; if (A.visible) { const len = L - 0.42; shaft.scale.x = len; shaft.position.x = d * (0.12 + len / 2); tip.position.x = d * (0.12 + len + 0.1); tip.rotation.z = (-d * Math.PI) / 2; } };
     };
-    const AD = curve(coral, "#eab3a8", -1, 0.25, "AD"), SRAS = curve(blue, "#a9c3e3", 1, 0.15, "SRAS");
+    const AD = curve(coral, isNight() ? "#c9786a" : "#eab3a8", -1, 0.25, "AD"), SRAS = curve(blue, isNight() ? "#5f86bd" : "#a9c3e3", 1, 0.15, "SRAS");
     const first = new T.Mesh(ball(0.11, 1), glowing(ink)); put(first, 0, MY, Z + 0.28); const dot = new T.Mesh(ball(0.21, 2), new T.MeshLambertMaterial({ color: gold })); dot.castShadow = true; scene.add(dot);
     const thin = () => { const m = new T.Mesh(box(1, 1, 0.03), glowing("#e08a3c")); scene.add(m); return m; }, toY = thin(), toX = thin(), gap = new T.Mesh(box(1, 0.2, 0.06), glowing(up)); scene.add(gap); const base = new T.Mesh(box(1, 0.045, 0.02), glowing("#9fb0b0")); base.scale.x = -LEFT; put(base, LEFT / 2, MY, Z + 0.01);
     // three big arrows in front

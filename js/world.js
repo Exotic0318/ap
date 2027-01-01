@@ -1,11 +1,11 @@
 // The 3D harbor town: one island for every class, one house for every topic. It is the menu and the map of what you know.
 // The picture is made once and moves from page to page, only the camera flies. The water is the page itself.
-import { T, Kit, box, cyl, cone, ball, prism, lit, glowing, puffs, rand, ease, calm, isNight } from "./kit.js";
+import { T, Kit, box, cyl, cone, ball, prism, lit, glowing, puffs, rand, ease, calm, isNight, isDusk } from "./kit.js";
 import { LAND, ROOF, ferry, lighthouse } from "./landmarks.js";
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), D = new T.Object3D(), col = new T.Color();
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const WALL = ["#fff7ea", "#fdebd3", "#f6f3ea", "#fbe3cf", "#eef1ea"];
-let W = null;                                       // the one world of this page
+let looping = false, W = null;                                       // the one world of this page
 
 function island(c, seed) {
   const r = rand(seed), n = c.topics.length, slot = { x: 0, z: 0, r: 2.15 }; let R = 3.4, spots = [];
@@ -52,7 +52,7 @@ function build(list) {
   const N = list.reduce((a, c) => a + c.topics.length, 0), body = new Kit().add(box(0.9, 0.9, 0.76), "#ffffff", [0, 0.2, 0]).add(box(0.2, 0.34, 0.03), "#9a6a48", [0, 0.17, 0.385]).add(box(0.14, 0.4, 0.14), "#e9d9c6", [0.26, 0.98, -0.12]).geometry(), win = new Kit(); for (const x of [-0.28, 0.28]) win.add(box(0.2, 0.22, 0.03), "#ffffff", [x, 0.37, 0.385]); win.add(box(0.03, 0.22, 0.22), "#ffffff", [0.455, 0.36, 0]).add(box(0.03, 0.22, 0.22), "#ffffff", [-0.455, 0.36, 0]);
   const im = (g, m) => { const x = new T.InstancedMesh(g, m, N); x.castShadow = x.receiveShadow = true; x.frustumCulled = false; W.scene.add(x); return x; };
   W.body = im(body, W.mat); W.roof = im(prism(1.1, 0.5, 0.98), new T.MeshLambertMaterial()); W.win = im(win.geometry(), new T.MeshBasicMaterial()); W.win.castShadow = false; W.roof.geometry.computeVertexNormals();
-  W.flag = im(new Kit().add(cyl(0.02, 0.02, 0.62, 4), "#7d563a", [-0.3, 1.36, 0]).add(prism(0.02, 0.4, 0.24), "#ffc53d", [-0.3, 1.52, 0], [0, 0, -Math.PI / 2]).geometry(), W.mat);
+  W.flag = im(new Kit().add(cyl(0.34, 0.34, 0.1, 20), "#1f9d5b", [0, 1.62, 0], [Math.PI / 2, 0, 0]).add(box(0.09, 0.2, 0.06), "#ffffff", [-0.11, 1.57, 0.06], [0, 0, 0.78]).add(box(0.09, 0.38, 0.06), "#ffffff", [0.07, 1.63, 0.06], [0, 0, -0.68]).geometry(), new T.MeshBasicMaterial({ vertexColors: true })); W.flag.castShadow = false;
   W.house = []; W.isl.forEach((s, i) => s.c.topics.forEach((t, j) => W.house.push({ s: i, t, x: s.spots[j][0], z: s.spots[j][1], y: s.H(...s.spots[j]), turn: (rand(i * 99 + j)() - 0.5) * 0.3, size: 0.95 + rand(i * 31 + j)() * 0.16, up: 0, wall: WALL[(i * 3 + j * 7) % 5] })));
   W.house.forEach((h, i) => { W.body.setColorAt(i, col.set(h.wall)); W.roof.setColorAt(i, col.set(ROOF[list[h.s].id] || "#dd4a3c").offsetHSL(0, 0, ((i * 37) % 7) * 0.012 - 0.03)); });
   // warm light around the windows after dark
@@ -62,13 +62,16 @@ function build(list) {
   W.route = new T.InstancedMesh(ball(0.13, 1), new T.MeshLambertMaterial({ color: "#ffffff" }), 260); W.route.frustumCulled = false; W.scene.add(W.route);
   W.ferry = ferry(); W.scene.add(W.ferry); W.smoke = puffs(6, "#ffffff", 0.17); W.scene.add(W.smoke.mesh);
   const lh = lighthouse(); W.light = lh.group; W.lamp = lh.lamp; W.scene.add(lh.group);
-  W.beam = new T.Mesh(new T.ConeGeometry(1.5, 11, 20, 1, true), new T.MeshBasicMaterial({ color: "#ffe29a", transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide })); W.beam.geometry.translate(0, -5.5, 0); W.beam.geometry.rotateZ(Math.PI / 2); W.scene.add(W.beam);
+  // the light of the lighthouse: a cone from the lamp, a round spot on the ground and a real light that falls on the houses
+  { const g = new T.ConeGeometry(1, 1, 28, 1, true); g.translate(0, -0.5, 0); g.rotateZ(Math.PI / 2); const p = g.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) c.fill(p.getX(i) < 0.5 ? 1 : 0.22, i * 3, i * 3 + 3); g.setAttribute("color", new T.BufferAttribute(c, 3));
+    const m = { color: "#ffdf9a", transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }; W.beam = new T.Mesh(g, new T.MeshBasicMaterial({ ...m, vertexColors: true })); W.beam.frustumCulled = false;
+    const q = new T.PlaneGeometry(2, 2); q.rotateX(-Math.PI / 2); W.pool = new T.Mesh(q, new T.MeshBasicMaterial({ ...m, map: W.glowMat.map })); W.spot = new T.SpotLight("#ffd48a", 0, 0, 0.2, 0.75, 0); W.aim = null; W.scene.add(W.beam, W.pool, W.spot, W.spot.target); }
   W.gulls = [0, 1, 2, 3].map(() => { const g = new T.Group(), wing = (s) => { const b = new T.BufferGeometry(); b.setAttribute("position", new T.Float32BufferAttribute([0, 0, 0.12, 0, 0, -0.14, s * 0.62, 0.05, -0.08], 3)); b.computeVertexNormals(); return new T.Mesh(b, new T.MeshBasicMaterial({ color: "#ffffff", side: T.DoubleSide })); }; g.add(wing(1), wing(-1)); W.scene.add(g); return g; });
   W.sparks = new T.InstancedMesh(new T.IcosahedronGeometry(0.09, 0), new T.MeshBasicMaterial({ color: "#ffd65a" }), 26); W.sparks.visible = false; W.sparks.frustumCulled = false; W.scene.add(W.sparks);
   W.box = document.createElement("div"); W.box.className = "lbs"; W.tip = document.createElement("a"); W.tip.className = "tipx"; W.tip.hidden = true;
   W.isl.forEach((s) => { const a = document.createElement("a"); a.className = "lb"; a.href = s.c.href; a.dataset.s = s.c.id; a.innerHTML = `<b></b><small></small>`; a.firstChild.textContent = s.c.name; W.box.append(a); s.el = a; a.onpointerenter = () => hot(s.c.id); a.onpointerleave = () => hot(null); });
   W.box.append(W.tip); listen(); new MutationObserver(() => { if (W) { W.toNight = isNight() ? 1 : 0; W.warm = 60; } }).observe(document.documentElement, { attributeFilter: ["data-theme"] });
-  W.toNight = W.night; paint(); loop();
+  W.toNight = W.night; paint(); if (!looping) { looping = true; loop(); }
 }
 
 function place(cols) {
@@ -89,10 +92,10 @@ function setHouse(i, h = W.house[i]) {
 function houses(all) { W.house.forEach((h, i) => { if (all || h.up || h.was) { setHouse(i); h.was = h.up; } }); for (const m of [W.body, W.win, W.roof, W.flag]) { m.instanceMatrix.needsUpdate = true; if (all) m.computeBoundingSphere(); } if (all) { const p = []; W.house.forEach((h) => { if (h.t.tone === "y" || h.t.tone === "h") { const s = W.isl[h.s]; p.push(s.x + h.x, h.y + 0.4, s.z + h.z + 0.55); } }); W.glow.geometry.setAttribute("position", new T.Float32BufferAttribute(p, 3)); W.r.shadowMap.needsUpdate = true; } }
 // day and night, and the windows
 function paint() {
-  const n = W.night, mix = (a, b) => col.set(a).lerp(new T.Color(b), n).clone();
-  W.hemi.color = mix("#ffffff", "#86a6cc"); W.hemi.groundColor = mix("#b6d3bf", "#1d3440"); W.hemi.intensity = 1.9 - n * 0.72; W.sun.color = mix("#fff1d6", "#a9c8f0"); W.sun.intensity = 2.3 - n * 1.25; W.sea.material.opacity = 0.2 + n * 0.15; W.glowMat.opacity = n * 0.95; W.beam.material.opacity = n * 0.16; W.glints.material.opacity = 0.6 - n * 0.42; W.route.material.color = mix("#ffffff", "#7fa3ad"); W.lamp.material.color = mix("#ffe9a8", "#fff3c8");
+  const n = W.night, d = isDusk() || (W.dusk && n > 0), L = (W.dusk = d) ? { sky: "#c3a0dc", low: "#54284c", sun: "#ffab78", dot: "#ffe3d3", shade: "#160827", off: "#43305c", glint: "#ffb98a", h: 0.62, s: 0.55 } : { sky: "#86a6cc", low: "#1d3440", sun: "#a9c8f0", dot: "#7fa3ad", shade: "#0c4a5c", off: "#22363f", glint: "#ffffff", h: 0.72, s: 1.25 }, mix = (a, b) => col.set(a).lerp(new T.Color(b), n).clone();
+  W.hemi.color = mix("#ffffff", L.sky); W.hemi.groundColor = mix("#b6d3bf", L.low); W.hemi.intensity = 1.9 - n * L.h; W.sun.color = mix("#fff1d6", L.sun); W.sun.intensity = 2.3 - n * L.s; W.sea.material.color = mix("#0c4a5c", L.shade); W.sea.material.opacity = 0.2 + n * 0.15; W.glowMat.opacity = n * 0.95; W.beam.material.opacity = n * 0.3; W.pool.material.opacity = n * 0.5; W.spot.intensity = n * 4.2; W.glints.material.opacity = 0.6 - n * (d ? 0.1 : 0.42); W.glints.material.color = mix("#ffffff", L.glint); W.route.material.color = mix("#ffffff", L.dot); W.lamp.material.color = mix("#ffe9a8", "#fff3c8");
   for (const s of W.isl) { s.waves[0].material.opacity = 0.85 - n * 0.58; s.waves[1].material.opacity = 0.55 - n * 0.4; s.waves[2].material.opacity = 0.24 - n * 0.17; } W.gulls.forEach((g) => (g.visible = n < 0.5));
-  const off = mix("#7d9ba3", "#22363f"), on = mix("#ffcf4a", "#ffdc7a"), half = mix("#f0b766", "#c98b45"); W.house.forEach((h, i) => W.win.setColorAt(i, h.t.tone === "y" ? on : h.t.tone === "h" ? half : off)); W.win.instanceColor.needsUpdate = true;
+  const off = mix("#7d9ba3", L.off), on = mix("#ffcf4a", "#ffdc7a"), half = mix("#f0b766", "#c98b45"); W.house.forEach((h, i) => W.win.setColorAt(i, h.t.tone === "y" ? on : h.t.tone === "h" ? half : off)); W.win.instanceColor.needsUpdate = true;
 }
 
 // ---------- camera ----------
@@ -118,7 +121,7 @@ function camera(now) {
 }
 
 // ---------- touch and mouse ----------
-const ray = new T.Raycaster(), ptr = new T.Vector2();
+const GROUND = new T.Plane(new T.Vector3(0, 1, 0), 0), ray = new T.Raycaster(), ptr = new T.Vector2();
 function under(e) {
   const b = W.canvas.getBoundingClientRect(); ptr.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1); ray.setFromCamera(ptr, W.cam);
   if (W.opt.focus && !W.opt.near) { const h = ray.intersectObjects([W.body, W.roof])[0]; if (h && W.isl[W.house[h.instanceId].s].c.id === W.opt.focus) return { house: h.instanceId }; }
@@ -133,17 +136,17 @@ function listen() {
   c.addEventListener("pointerdown", (e) => { d = { x: e.clientX, y: e.clientY, yaw: W.view?.yaw || 0 }; });
   const end = (e) => { if (!d) return; const go = d.go, dx = e.clientX - d.x; d = null; if (e.type === "pointercancel") return; if (go) { if (W.opt.near && Math.abs(dx) > 36) step(dx < 0 ? 1 : -1); return; } const u = under(e);
     if (u.house !== undefined) { const h = W.house[u.house]; if (e.pointerType === "mouse" || W.hover === u.house) location.hash = h.t.href; else { W.hover = u.house; tipFor(); } } else if (u.isl && u.isl.c.id !== W.opt.focus) location.hash = u.isl.c.href; else if (u.isl && W.opt.near) location.hash = u.isl.c.href; else { W.hover = null; tipFor(); } };
-  c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end); c.addEventListener("pointerleave", () => { W.ask = null; if (!d) { hot(null); W.hover = null; tipFor(); c.style.cursor = ""; } });
+  c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end); c.addEventListener("pointerleave", () => { W.ask = null; W.point = null; if (!d) { hot(null); W.hover = null; tipFor(); c.style.cursor = ""; } });
 }
 // on the phone a swipe goes to the next stop of the route
 export function step(n) { const i = W.isl.findIndex((s) => s.c.id === W.opt.focus), k = (i + n + W.isl.length) % W.isl.length; W.opt.focus = W.isl[k].c.id; fly(goal(W.opt)); W.opt.onStop?.(W.opt.focus); }
 
 // ---------- every frame ----------
 function loop() {
-  requestAnimationFrame(loop); if (!W.host?.isConnected || document.hidden || !W.seen || !W.gl || !W.gulls || !W.ferry || !W.beam || !W.stops) return; const now = performance.now(), busy = W.trip || W.party || W.ask || W.warm > 0 || W.hover !== W.wasHover; if (W.warm > 0) W.warm--;
+  requestAnimationFrame(loop); if (!W.host?.isConnected || document.hidden || !W.seen || !W.gl || !W.gulls || !W.ferry || !W.spot || !W.stops) return; const now = performance.now(), busy = W.trip || W.party || W.ask || W.warm > 0 || W.hover !== W.wasHover; if (W.warm > 0) W.warm--;
   if (!busy && now - (W.last || 0) < 30) return; const dt = Math.min(0.1, (now - (W.last || now)) / 1000); W.last = now; const t = calm.matches ? 3 : (now - W.t0) / 1000; W.wasHover = W.hover;
   if (Math.abs(W.night - W.toNight) > 0.001) { W.night += Math.sign(W.toNight - W.night) * Math.min(Math.abs(W.toNight - W.night), calm.matches ? 1 : dt * 2); paint(); W.warm = 4; }
-  if (W.ask && W.view) { const u = under(W.ask); W.ask = null; W.canvas.style.cursor = u.house !== undefined || u.isl ? "pointer" : "grab"; const h = u.house ?? null; if (h !== W.hover) { W.hover = h; tipFor(); } const id = u.isl?.c.id || null; if (id !== (W.hot || null)) hot(id); }
+  if (W.ask && W.view) { const u = under(W.ask); W.ask = null; W.point = ray.ray.intersectPlane(GROUND, V()); W.canvas.style.cursor = u.house !== undefined || u.isl ? "pointer" : "grab"; const h = u.house ?? null; if (h !== W.hover) { W.hover = h; tipFor(); } const id = u.isl?.c.id || null; if (id !== (W.hot || null)) hot(id); }
   let mv = false; W.house.forEach((h, i) => { const to = i === W.hover ? 1 : 0; if (h.up !== to && W.party?.i !== i) { h.up += (to - h.up) * Math.min(1, dt * 14); if (Math.abs(h.up - to) < 0.01) h.up = to; mv = true; } });
   if (W.party) { const k = (now - W.party.t) / 1000, h = W.house[W.party.i], s = W.isl[h.s]; h.up = k < 0 ? 0 : k < 1.5 ? Math.abs(Math.sin(k * 6.3)) * Math.exp(-k * 2) * 2.4 : 0; mv = true; W.sparks.visible = k > 0 && k < 1.6; for (let i = 0; i < 26; i++) { const a = i * 2.4, q = Math.max(0, k), v = 1.3 + (i % 5) * 0.35; D.position.set(s.x + h.x + Math.cos(a) * q * v, h.y + 1.3 + q * (3 + (i % 4) * 0.5) - q * q * 3.2, s.z + h.z + Math.sin(a) * q * v); D.scale.setScalar(Math.max(0.001, 1.3 - q)); D.rotation.set(q * 5, i, 0); D.updateMatrix(); W.sparks.setMatrixAt(i, D.matrix); } W.sparks.instanceMatrix.needsUpdate = true; if (k > 0 && W.party.tone !== undefined) { h.t.tone = W.party.tone; W.party.tone = undefined; paint(); houses(true); } if (k > 1.8) { W.party = null; h.up = 0; } }
   if (mv) houses();
@@ -152,8 +155,17 @@ function loop() {
   W.gulls.forEach((g, i) => { const a = t * (0.16 + i * 0.02) + i * 1.7, r = W.span * (0.35 + i * 0.13); g.position.set(W.mid.x + Math.cos(a) * r, 6.5 + i * 0.7 + Math.sin(t + i) * 0.3, W.mid.z + Math.sin(a) * r * 0.8); g.rotation.y = -a; const f = Math.sin(t * 7 + i * 2) * 0.45 * (Math.sin(t * 0.8 + i) > 0 ? 1 : 0.15); g.children[0].rotation.z = f; g.children[1].rotation.z = -f; });
   // the ferry comes in and waits at the next exam
   { const s = W.isl[W.opt.stop || 0], e = ease(Math.min(1, (now - W.sail) / 4200)), p = W.stops[W.opt.stop || 0]; if (calm.matches) W.sail = 0; const x = p.x + (W.opt.near ? 1.9 : 2.1) + (1 - e) * 15, z = p.z + 0.15 + (1 - e) * 5; W.ferry.position.set(x, 0.02 + Math.sin(t * 1.4) * 0.03, z); W.ferry.rotation.set(Math.sin(t * 1.1) * 0.025, Math.PI - (1 - e) * 0.34, Math.sin(t * 0.9) * 0.015); W.smoke.update(t, [x + 0.25, 1.95, z], [0.9, -0.2], 1.3); void s; }
-  W.beam.position.set(W.light.position.x, 3.9, W.light.position.z); W.beam.rotation.y = t * 0.5; W.beam.rotation.z = 0;
+  beam(t, dt);
   camera(now); W.r.render(W.scene, W.cam); tags();
+}
+// the lighthouse looks where you look: a house, the mouse, the class under the mouse in the list, on the phone the stop. Otherwise it turns slowly
+const X1 = V(1, 0, 0), DIR = V(), TO = V();
+function beam(t, dt) {
+  const L = W.light.position, h = W.hover !== null && W.house[W.hover], s = W.isl.find((x) => x.c.id === (W.hot || (W.opt.near && W.opt.focus))); let r = 2.4;
+  if (h) { const i = W.isl[h.s]; TO.set(i.x + h.x, h.y + 0.4, i.z + h.z); r = 1.7; } else if (W.point && Math.hypot(W.point.x - L.x, W.point.z - L.z) < 90) TO.copy(W.point).setY(s ? 0.6 : 0); else if (s) { TO.set(s.x, 0.6, s.z); r = s.R * 0.85; } else TO.set(L.x + Math.cos(t * 0.35) * 12, 0, L.z + Math.sin(t * 0.35) * 12);
+  if (!W.aim) { W.aim = TO.clone(); W.ar = r; } const k = calm.matches ? 1 : Math.min(1, dt * 7); W.aim.lerp(TO, k); W.ar += (r - W.ar) * k;
+  W.beam.position.set(L.x, 3.9, L.z); DIR.copy(W.aim).sub(W.beam.position); const len = Math.max(1, DIR.length()); DIR.divideScalar(len); W.beam.quaternion.setFromUnitVectors(X1, DIR); W.beam.scale.set(len, W.ar, W.ar);
+  W.pool.position.set(W.aim.x, W.aim.y + 0.12, W.aim.z); W.pool.scale.setScalar(W.ar * 1.9); W.spot.position.copy(W.beam.position); W.spot.target.position.copy(W.aim); W.spot.angle = Math.min(1.2, Math.atan(W.ar / len) * 1.5); W.spot.target.updateMatrixWorld();
 }
 const P = V();
 function tags() {
@@ -164,7 +176,9 @@ function measure() { const w = W.host.clientWidth, h = W.host.clientHeight; if (
 
 // puts the town into a page. o: focus (a class), house (a topic), near (phone, one stop at a time), stop (where the ferry waits), party (topic that just got its light)
 export function mount(host, list, o = {}) {
-  if (!W) build(list); else list.forEach((c, i) => { W.list[i].sub = c.sub; c.topics.forEach((t, j) => (W.isl[i].c.topics[j].tone = t.tone)); });
+  // the islands changed (an exam is over, or the other classes arrived later): build the town again, so no light goes to a wrong house
+  const same = list.map((c) => c.id + ":" + c.topics.map((t) => t.id).join()).join("|"); if (W && W.same !== same) { W.canvas.remove(); W.box.remove(); W.r.dispose(); W.r.forceContextLoss(); W = null; }
+  if (!W) { build(list); W.same = same; } else list.forEach((c, i) => { W.list[i].sub = c.sub; c.topics.forEach((t, j) => (W.isl[i].c.topics[j].tone = t.tone)); });
   W.opt = o; W.hover = null; W.hot = null; W.tip.hidden = true; W.isl.forEach((s, i) => { s.el.lastChild.textContent = list[i].sub || ""; s.el.classList.remove("hot"); }); host.append(W.canvas, W.box); const first = !W.host; W.host = host; W.seen = true; W.w = 0; if (o.party) { const h = W.house.find((x) => x.t.id === o.party); if (h) { const now = h.t.tone; h.t.tone = o.from ?? ""; W.party = { i: W.house.indexOf(h), t: performance.now() + (calm.matches ? 0 : 1000), tone: now }; } }
   if (first) W.sail = performance.now() + 300; measure(); paint(); houses(true); fly(goal(o), first); W.warm = 20; W.last = 0;
   const ro = new ResizeObserver(() => { if (W.host === host && measure()) { fly(goal(W.opt), true); W.warm = 10; } }); ro.observe(host); const io = new IntersectionObserver((l) => { if (W.host === host) W.seen = l[0].isIntersecting; }); io.observe(host);

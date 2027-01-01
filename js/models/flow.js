@@ -53,7 +53,7 @@ export default {
       const arrow = (back) => { const K = new Kit(), L = c.getLength(), cnt = Math.max(2, Math.round(L / 1.05)); for (let i = 0; i < cnt; i++) { const u = (i + 0.5) / cnt, q = c.getPointAt(u), t = c.getTangentAt(u); K.add(slab([[-0.1, 0.17], [0.0, 0.17], [0.12, 0], [0.0, -0.17], [-0.1, -0.17], [0.02, 0]], 0.012), main ? "#c79a45" : "#ffffff", [q.x, 0.082, q.z], [-Math.PI / 2, 0, Math.atan2(-t.z, t.x) + (back ? Math.PI : 0)]); } const x = K.mesh(mat, false); scene.add(x); return x; };
       R[id] = { c, m, main, L: c.getLength(), f: arrow(0), b: main ? null : arrow(1), n: main ? 9 : 0, goal: 0, back: 0, u: 0, col: new T.Color(OFF) };
     }
-    const sp = word("Spending", 0.46, "#2f6a3c"), inc = word("Income", 0.52, "#2f6a3c"); sp.rotation.x = inc.rotation.x = -Math.PI / 2; sp.position.set(-1.6, 0.02, -0.74); inc.position.set(1.85, 0.02, 2.14); scene.add(sp, inc);
+    const sp = word("Spending", 0.46, "#12331d"), inc = word("Income", 0.52, "#12331d"); sp.rotation.x = inc.rotation.x = -Math.PI / 2; sp.position.set(-1.6, 0.02, -0.74); inc.position.set(1.85, 0.02, 2.14); scene.add(sp, inc);
     // coins: some run on the roads, some lie in piles where the money waits
     const coin = new Kit().add(cyl(0.17, 0.17, 0.07, 11), "#ffc53d").add(new T.CircleGeometry(0.11, 10), "#ffe08a", [0, 0.041, 0], flat), SL = 12, ids = Object.keys(ROADS), PN = 12, N = ids.length * SL + 3 * PN, coins = new T.InstancedMesh(coin.geometry(), mat, N), o = new T.Object3D(); coins.castShadow = true; coins.frustumCulled = false; scene.add(coins);
     const piles = { b: { x: 0, z: 3.75, n: 7 }, g: { x: 1.35, z: -0.62, n: 7 }, w: { x: 0, z: -3.72, n: 7 } };

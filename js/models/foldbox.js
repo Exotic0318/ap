@@ -1,5 +1,5 @@
 // Optimization: an open box from a 12 by 12 inch sheet. The sheet lies on a cutting mat with one line for each inch, V(x) is the hill behind it.
-import { T, Kit, box, ball, cyl, slab, lit, ease } from "../kit.js";
+import { T, Kit, box, ball, cyl, slab, lit, ease, isNight } from "../kit.js";
 const SIDE = 12, END = SIDE / 2, BEST = SIDE / 6, V = (x) => x * (SIDE - 2 * x) ** 2, dV = (x) => (SIDE - 2 * x) * (SIDE - 6 * x);
 const n = (x) => String(+x.toFixed(2)).replace("-", "−"), S = 0.3, TH = 0.055, W = 4.4, HX = W / END, HY = 1.9 / V(BEST), Z = -2.75, FOOT = 0.42, hx = (x) => -W / 2 + x * HX, hy = (x) => FOOT + V(x) * HY, eq = (x) => (Math.abs(x - +x.toFixed(2)) < 1e-9 ? "= " : "≈ ") + n(x); // ≈ when the number is rounded
 export default {
@@ -16,13 +16,13 @@ export default {
     still.add(slab([[hx(0), FOOT - 0.02], [hx(END), FOOT - 0.02], ...top.slice(1, -1).reverse()], 0.36), "#fbf3df", [0, 0, Z - 0.18]);
     still.add(slab([...top, ...top.map(([a, b]) => [a, b + 0.055]).reverse()], 0.42), "#c8573c", [0, 0, Z - 0.21]);
     // flag on the best x
-    still.add(cyl(0.03, 0.03, 0.8, 6), "#2b6fd0", [hx(BEST), hy(BEST) + 0.38, Z - 0.1]).add(slab([[0, 0], [0.56, 0.17], [0, 0.34]], 0.03), "#ffc53d", [hx(BEST) + 0.02, hy(BEST) + 0.43, Z - 0.115]);
+    still.add(cyl(0.03, 0.03, 0.8, 6), isNight() ? "#8db8ff" : "#2b6fd0", [hx(BEST), hy(BEST) + 0.38, Z - 0.1]).add(slab([[0, 0], [0.56, 0.17], [0, 0.34]], 0.03), "#ffc53d", [hx(BEST) + 0.02, hy(BEST) + 0.43, Z - 0.115]);
     scene.add(still.mesh(mat));
     // numbers under the hill
     const c = document.createElement("canvas"); c.width = 1408; c.height = 96; const g = c.getContext("2d"); g.fillStyle = "#fff6e2"; g.font = `700 74px ${getComputedStyle(document.body).fontFamily}`; g.textAlign = "center"; g.textBaseline = "middle"; for (let i = 0; i <= END; i++) g.fillText(i, 64 + (i / END) * 1280, 52);
     const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; const num = new T.Mesh(new T.PlaneGeometry(W * 1.1, W * 1.1 * 96 / 1408), new T.MeshBasicMaterial({ map: tex, transparent: true })); num.position.set(0, FOOT / 2 - 0.1, Z + 0.38); scene.add(num);
     // what moves: column, ball and tangent
-    const col = new Kit().add(box(0.13, 1, 0.06), "#ffc53d", [0, 0.5, 0]).mesh(mat), pin = new T.Group(), dot = new Kit().add(ball(0.15, 2), "#ffc53d").mesh(mat), tan = new Kit().add(box(1.3, 0.07, 0.07), "#2b6fd0").mesh(mat); pin.add(dot, tan); scene.add(col, pin);
+    const col = new Kit().add(box(0.13, 1, 0.06), "#ffc53d", [0, 0.5, 0]).mesh(mat), pin = new T.Group(), dot = new Kit().add(ball(0.15, 2), "#ffc53d").mesh(mat), tan = new Kit().add(box(1.3, 0.07, 0.07), isNight() ? "#8db8ff" : "#2b6fd0").mesh(mat); pin.add(dot, tan); scene.add(col, pin);
     // the sheet: base, four sides with a light inside, four squares that are cut off
     const two = (w, d, o) => new Kit().add(box(w, TH / 2, d), "#b98249", [0, TH / 4, o]).add(box(w, TH / 2, d), "#e0b379", [0, TH * 0.75, o]), base = two(1, 1, 0).mesh(mat), sheet = new T.Group(); sheet.position.y = 0.012; scene.add(sheet); sheet.add(base);
     const sides = [0, 1, 2, 3].map((i) => { const turn = new T.Group(), hinge = new T.Group(), m = two(1, 1, 0.5).mesh(mat); turn.rotation.y = (i * Math.PI) / 2; hinge.add(m); turn.add(hinge); sheet.add(turn); return { hinge, m, i }; });

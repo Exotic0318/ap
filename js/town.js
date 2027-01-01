@@ -23,6 +23,8 @@ export async function stage(host, o = {}) {
 }
 // a row in a list and its island or house belong together
 export function link() {
+  // on the phone the chosen class is always inside the row
+  const on = document.querySelector('.oks [aria-current]'), row = on?.parentElement; if (row && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
   document.querySelectorAll("[data-stop]").forEach((a) => { a.addEventListener("pointerenter", () => mod?.hot(a.dataset.stop)); a.addEventListener("pointerleave", () => mod?.hot(null)); });
   document.querySelectorAll("a.tp").forEach((a) => { const id = a.hash.split("/").pop(); a.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && mod?.lift(id)); a.addEventListener("pointerleave", () => mod?.lift(null)); });
 }

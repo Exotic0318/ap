@@ -30,7 +30,7 @@ export default {
     rack(BX, 4, BH, 3.42); for (let i = 0; i < 4; i++) k.add(box(1.68, 0.2, 0.05), "#8f5f3b", [BX, 0.11 + i * BH, BZ + 0.42]); rack(CX, 5, CH, 3.42);
     scene.add(k.mesh(mat));
     const put = (m, x, y) => { m.position.set(x, y, Z + 0.03); scene.add(m); };
-    const up = word("Computers", 0.36); up.rotation.z = Math.PI / 2; put(up, X0 - 0.27, Y0 + H / 2); put(word("Bikes", 0.36), X0 + W / 2, Y0 - 0.3); put(word("PPC", 0.34, blue), px(15), py(56));
+    const up = word("Computers", 0.36); up.rotation.z = Math.PI / 2; put(up, X0 - 0.27, Y0 + H / 2); put(word("Bikes", 0.36), X0 + W / 2, Y0 - 0.3); put(word("PPC", 0.34, "#17616f"), px(15), py(56));
     // the steps: green is what you get, orange is what you give up
     const steps = []; for (let b = 0; b < MAX; b += STEP) { const c = cost(b), o = new T.Mesh(box(0.15, (c / 100) * H, 0.08), glowing(orange)), g = new T.Mesh(box(W / 4, 0.07, 0.06), glowing(green)); o.position.set(px(b + STEP), py(pcs(b) - c / 2), Z + 0.1); g.position.set(px(b + STEP / 2), py(pcs(b)), Z + 0.08); o.material.transparent = g.material.transparent = true; scene.add(o, g); steps.push({ o, g, b, c, a: 0 }); }
     const dot = new T.Mesh(ball(0.17, 2), new T.MeshLambertMaterial({ color: "#ffc53d" })); dot.castShadow = true; scene.add(dot);

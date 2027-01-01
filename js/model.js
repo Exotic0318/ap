@@ -1,6 +1,6 @@
 // A small 3D model inside a lesson: drag to turn it, move the slider or press a choice and see what changes.
 // One file for each model in js/models, loaded only when it comes near the screen. Contract in docs/MODELS.md.
-import { T, calm, isNight, canGL } from "./kit.js";
+import { T, calm, isNight, isDusk, canGL } from "./kit.js";
 import { onLeave } from "./ui.js";
 import { text, esc } from "./draw.js";
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), vec = (p) => (p.isVector3 ? p : V(...p));
@@ -41,6 +41,6 @@ function run(f, m) {
   }
   const ro = new ResizeObserver(size), io = new IntersectionObserver((l) => { seen = l[0].isIntersecting; if (seen) wake(); }), vis = () => { if (!document.hidden) wake(); }; ro.observe(box); io.observe(box); document.addEventListener("visibilitychange", vis); tell(); size();
   // the moon button changes the colours of the light
-  const paint = () => { const n = isNight(); hemi.intensity = n ? 1.35 : 1.9; sun.intensity = n ? 1.7 : 2.3; sun.color.set(n ? "#cfe0ff" : "#fff3da"); wake(); }, mo = new MutationObserver(paint); mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] }); paint();
+  const paint = () => { const n = isNight(); hemi.intensity = n ? 1.35 : 1.9; sun.intensity = n ? 1.7 : 2.3; sun.color.set(n ? (isDusk() ? "#ffdcc2" : "#cfe0ff") : "#fff3da"); wake(); }, mo = new MutationObserver(paint); mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] }); paint();
   return () => { done = true; cancelAnimationFrame(id); ro.disconnect(); io.disconnect(); mo.disconnect(); document.removeEventListener("visibilitychange", vis); scene.traverse((o) => { o.geometry?.dispose(); [].concat(o.material || []).forEach((x) => x.dispose()); }); r.dispose(); r.forceContextLoss(); };
 }

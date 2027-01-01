@@ -1,5 +1,5 @@
 // Monocular depth cues: one road seen with one eye. A girl walks away, each cue shows another sign of the distance.
-import { T, Kit, box, cyl, cone, ball, lit, glowing, slab, prism, rand, isNight } from "../kit.js";
+import { T, Kit, box, cyl, cone, ball, lit, glowing, slab, prism, rand, isNight, isDusk } from "../kit.js";
 const YEL = "#ffc53d", TALL = 1.25, ROAD = 0.78, END = -36, EYE = 9.05, NEAR = EYE + 0.3, LONG = 4.2; // EYE: z of the camera at the start view
 const clamp = (x) => Math.max(0, Math.min(1, x)), deep = (x) => NEAR * Math.pow(LONG, x / 10), FRONT = 1.65, wide = (z) => 2.3 + (FRONT - z) * 0.345;
 // the way around the house for interposition: first in front of it, then behind its corner
@@ -81,7 +81,7 @@ export default {
         const line = v.k === "line"; rails.visible = b1.visible = b2.visible = line; b1.position.z = EYE - NEAR + 0.3; b2.position.z = z + 0.3; b2.scale.z = d * 1.3;
         const gr = v.k === "grain"; squares.forEach((q, j) => (q.visible = gr && (!j || two(u * 10)))); if (gr) { square(squares[0], snap(0.75)); square(squares[1], snap(Math.min(-1, z + 1))); }
         // haze takes the colour of the air
-        fog.color.set(isNight() ? "#5d8591" : "#d3e9ec"); fog.near = 9 + (1 - gone) * 500; fog.far = 46 + (1 - gone) * 900;
+        fog.color.set(isNight() ? (isDusk() ? "#7a5f8c" : "#5d8591") : "#d3e9ec"); fog.near = 9 + (1 - gone) * 500; fog.far = 46 + (1 - gone) * 900;
       },
     };
   },
