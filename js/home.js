@@ -29,11 +29,11 @@ export function home() {
   on("#mk", () => resume("mock")); on("#fresh", () => { set("run", null); home(); });
   wireFinder(); link(); stage($(".stage"), phone ? { focus: a.id, near: 1, onStop: (id) => world()?.hot(id) } : {}).then(() => { if (list.isConnected && document.body.classList.contains("flat")) list.open = true; });
 }
-// mixed questions: first say from which class
+// mixed questions: always from one class (Ali, 2027-01-01)
 function mixer(l) {
   const ap = l.filter((c) => c.ap), rest = l.filter((c) => !c.ap), b = (c) => `<button class="ch b2" data-m="${c.id}" data-s="${c.id}">${esc(c.name)}</button>`, d = document.createElement("dialog"); d.className = "sheet mixd";
-  d.innerHTML = `<h2>${T("Mixed questions from", "Hangi dersten karışık?")}</h2>${rest.length ? `<h3>AP, zor sorular</h3>` : ""}<div>${ap.map(b).join("")}<button class="ch b2" data-m="ap">${T("All three, hard", "Üçü birden")}</button><button class="ch b2" data-m="day">${T("Ten minutes, all three", "Üçünden 10 dakika")}</button></div>${rest.length ? `<h3>Diğer dersler</h3><div>${rest.map(b).join("")}</div>` : ""}`;
-  document.body.append(d); d.showModal(); d.onclose = () => d.remove();
+  d.innerHTML = `<h2>${T("Mixed questions from", "Hangi dersten karışık?")}</h2>${rest.length ? `<h3>AP, zor sorular</h3>` : ""}<div>${ap.map(b).join("")}</div>${rest.length ? `<h3>Diğer dersler</h3><div>${rest.map(b).join("")}</div>` : ""}`;
+  document.body.append(d); d.showModal(); document.activeElement?.blur(); d.onclose = () => d.remove();
   d.onclick = async (e) => { const m = e.target.closest("button")?.dataset.m; if (!m) return e.target === d && d.close(); d.close();
-    try { await ready(); const c = ap.find((x) => x.id === m); if (m === "day") startRun(today(), { mode: "today", title: "Today" }); else if (m === "ap") startRun(hardMix(), { title: "Hard mix" }); else if (c) startRun(hardMix(m), { title: `${c.name}, hard mix` }); else await ext.mix(m); } catch { fail(); } };
+    try { await ready(); const c = ap.find((x) => x.id === m); if (c) startRun(hardMix(m), { title: `${c.name}, hard mix` }); else await ext.mix(m); } catch { fail(); } };
 }

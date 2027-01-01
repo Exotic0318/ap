@@ -20,4 +20,9 @@ const num = (no) => parseFloat(no);
 // has the class reached this topic yet
 export const reached = (t) => num(t.no) <= (core.at[t.subject] ?? 99);
 export const ofSubject = (s) => core.topics.filter((t) => t.subject === s);
+// one house = one topic of the course, it can hold several small parts
+export const housesOf = (s) => core.houses.filter((h) => h.s === s);
+export const houseOf = (id) => core.houses.find((h) => h.ids.includes(id));
+// only the parts the class has reached, as soon as it has reached one
+export const partsOf = (h) => { const l = h.ids.filter((i) => reached(topics.get(i))); return l.length ? l : h.ids; };
 export const lessonsOf = (id) => lessons.filter((l) => l.topic === id);

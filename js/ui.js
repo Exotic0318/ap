@@ -21,7 +21,7 @@ let kindNow = "";
 export function page(html, { menu = "", kind = "" } = {}) {
   clean.splice(0).forEach((f) => f()); $$("dialog").forEach((d) => d.remove());
   document.body.className = kind;
-  app.innerHTML = (kind.includes("quiz") ? "" : `<nav aria-label="${T("Main", "Ana menü")}">${inside ? "" : `<a class="logo" href="#/">Lamplight</a>`}${MENU.map(([h, i, n, tr]) => `<a href="${h}"${menu === n ? ' aria-current="page"' : ""}>${icon(i)}<span>${T(n, tr)}</span></a>`).join("")}</nav><button id="th" aria-label="${T("Light or dark", "Açık ya da koyu")}">${icon(dark() ? "sun" : "moon")}</button>`) + html;
+  app.innerHTML = (kind.includes("quiz") ? "" : `<nav aria-label="${T("Main", "Ana menü")}">${inside ? "" : `<a class="logo" href="#/">Lamplight</a>`}${MENU.map(([h, i, n, tr]) => `<a href="${h}"${menu === n ? ' aria-current="page"' : ""}>${icon(i)}<span>${T(n, tr)}</span></a>`).join("")}</nav>${document.documentElement.dataset.one ? "" : `<button id="th" aria-label="${T("Light or dark", "Açık ya da koyu")}">${icon(dark() ? "sun" : "moon")}</button>`}`) + html;
   kindNow = kind; const sub = app.querySelector("main[data-s],.tag[data-s]")?.dataset.s; sub ? (document.body.dataset.s = sub) : delete document.body.dataset.s; tell();
   on("#th", (b) => { theme(dark() ? "light" : "dark"); b.innerHTML = icon(dark() ? "sun" : "moon"); });
   drawGraphs(app); scrollTo(0, 0);

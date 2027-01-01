@@ -1,7 +1,7 @@
 // Practice (answer, see why, next) and mock (answer everything, then see the result) use the same screen.
 import { add, set, kv, last, events } from "./store.js";
-import { extra, items, topics, NAMES, lessonsOf } from "./content.js";
-import { shuffle, longSet, skills } from "./stats.js";
+import { houseOf, partsOf, extra, items, topics, NAMES, lessonsOf } from "./content.js";
+import { shuffle, longSet, skills, joined } from "./stats.js";
 import { fit, text, paras, lines, fig, graph, drawGraphs, esc } from "./draw.js";
 import { page, app, $, $$, on, go, onLeave, mins } from "./ui.js";
 import { stage, tone } from "./town.js";
@@ -145,8 +145,8 @@ function result() {
     <div class="bars">${Object.entries(by).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]).map(([t, [r, k]]) => `<a href="#/topic/${t}"><span>${esc(topics.get(t).title)}</span><i class="meter"><i style="width:${(r / k) * 100}%"></i></i><b>${r}/${k}</b></a>`).join("")}</div></section>
     <section class="rev">${run.qs.map((a, i) => { const q = items.get(a.id); return `<button class="ch rv ${a.ok ? "ok" : a.pick === null && !q.steps ? "" : "no"}" data-i="${i}"><b>${i + 1}</b><span>${text([].concat(q.stem)[0], calcQ(q))}</span></button>`; }).join("")}</section></main>`, { kind: "res" });
   // one topic: the camera flies to its house, the light goes on when the topic is strong now
-  const ts = Object.keys(by), ss = [...new Set(ts.map((t) => topics.get(t).subject))], strong = ts.length === 1 && right / n >= 0.7 && tone(skills().get(ts[0])) === "y";
-  stage($(".stage"), ts.length === 1 ? { house: ts[0], ...(strong && !run.seen ? { party: ts[0], from: "h" } : {}) } : { focus: ss.length === 1 ? ss[0] : "" }); if (!run.seen) { run.seen = 1; save(); }
+  const ts = Object.keys(by), ss = [...new Set(ts.map((t) => topics.get(t).subject))], hs = [...new Set(ts.map(houseOf))], strong = hs.length === 1 && right / n >= 0.7 && tone(joined(partsOf(hs[0]))) === "y";
+  stage($(".stage"), hs.length === 1 ? { house: ts[0], ...(strong && !run.seen ? { party: ts[0], from: "h" } : {}) } : { focus: ss.length === 1 ? ss[0] : "" }); if (!run.seen) { run.seen = 1; save(); }
   on("#lg", () => startRun(longSet(sub), { title: lg.longName, back: "#/mock" }));
   on("#again", () => startRun(run.qs.filter((a) => !a.ok).map((a) => items.get(a.id)), { mode: "topic", title: "Again", back: run.back }));
   on(".rv", (b) => { run.i = +b.dataset.i; run.look = 1; save(); draw(); });
