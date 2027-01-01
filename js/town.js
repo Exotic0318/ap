@@ -1,0 +1,33 @@
+// What the 3D town shows: every class with its exam and its topics, the next exam first. Also puts the town into a page.
+import { core, ext, NAMES, ofSubject, reached } from "./content.js";
+import { skills, recent, nextTest, daysTo } from "./stats.js";
+import { T, onLeave } from "./ui.js";
+export const tone = (s) => { const r = recent(s); return r === null ? "" : r >= 0.8 ? "y" : r >= 0.5 ? "h" : "x"; };
+// the topics of the next exam. The ones outside it are never shown as if they were asked
+export const inExam = (t) => { const e = nextTest(t.subject); return !e || e.ids.includes(t.id); };
+export function classes() {
+  const S = skills(), ap = Object.keys(NAMES).map((s) => { const e = nextTest(s), l = ofSubject(s).filter(reached), mine = l.filter(inExam), nx = mine.find((t) => tone(S.get(t.id)) !== "y") || mine[0] || l[0];
+    return { id: s, ap: 1, name: NAMES[s], href: "#/learn/" + s, exam: e ? { ...e, ...(ext.room?.(s, e.date) || {}) } : null, next: nx, go: "#/topic/" + nx.id, topics: l.map((t) => ({ id: t.id, title: t.title, href: "#/topic/" + t.id, tone: tone(S.get(t.id)), in: inExam(t) })) }; });
+  const key = (c) => (c.exam && daysTo(c.exam.date) >= 0 ? c.exam.date + (c.exam.time || "") : "9");
+  return [...ap, ...(ext.classes ? ext.classes() : [])].map((c) => ({ ...c, left: key(c) === "9" ? null : daysTo(c.exam.date), ready: c.topics.filter((t) => t.in !== false && t.tone === "y").length, of: c.topics.filter((t) => t.in !== false).length })).sort((a, b) => key(a).localeCompare(key(b)));
+}
+export const when2 = (n) => (n === null ? "" : n === 0 ? T("today", "bugün") : n === 1 ? T("tomorrow", "yarın") : T(`in ${n} days`, `${n} gün sonra`));
+const canGL = (() => { let v = null; return () => { if (v === null) try { const g = document.createElement("canvas").getContext("webgl2"); v = !!g; g?.getExtension("WEBGL_lose_context")?.loseContext(); } catch { v = false; } return v; }; })();
+let mod = null;
+export const world = () => mod;
+// without WebGL the page is complete too, the lists hold everything
+export async function stage(host, o = {}) {
+  if (!host) return; if (!canGL()) { host.classList.add("flat"); document.body.classList.add("flat"); return; }
+  try { mod ||= await import("./world.js"); } catch (e) { console.error(e); host.classList.add("flat"); document.body.classList.add("flat"); return; }
+  if (!host.isConnected) return; onLeave(mod.mount(host, classes().map((c) => ({ ...c, sub: when2(c.left) })), o)); host.classList.add("on");
+}
+// a row in a list and its island or house belong together
+export function link() {
+  document.querySelectorAll("[data-stop]").forEach((a) => { a.addEventListener("pointerenter", () => mod?.hot(a.dataset.stop)); a.addEventListener("pointerleave", () => mod?.hot(null)); });
+  document.querySelectorAll("a.tp").forEach((a) => { const id = a.hash.split("/").pop(); a.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && mod?.lift(id)); a.addEventListener("pointerleave", () => mod?.lift(null)); });
+}
+// the names of all classes on top of a class page: AP and the others, one group at a time
+export function switcher(s) {
+  const l = classes(), me = l.find((c) => c.id === s), side = (ap) => l.filter((c) => !!c.ap === !!ap), names = side(me.ap).map((c) => `<a href="${c.href}" data-s="${c.id}"${c.id === s ? ' aria-current="true"' : ""}>${c.name}</a>`).join("");
+  return `${ext.classes ? `<div class="sw" role="group" aria-label="AP ya da diğer dersler"><a href="${me.ap ? me.href : side(1)[0].href}"${me.ap ? ' aria-current="true"' : ""}>AP</a><a href="${me.ap ? side(0)[0].href : me.href}"${me.ap ? "" : ' aria-current="true"'}>Diğer dersler</a></div>` : ""}<div class="oks" role="group" aria-label="${T("Classes", "Dersler")}">${names}</div>`;
+}

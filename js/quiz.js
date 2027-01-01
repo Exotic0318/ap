@@ -1,9 +1,10 @@
 // Practice (answer, see why, next) and mock (answer everything, then see the result) use the same screen.
 import { add, set, kv, last, events } from "./store.js";
 import { extra, items, topics, NAMES, lessonsOf } from "./content.js";
-import { shuffle, longSet } from "./stats.js";
+import { shuffle, longSet, skills } from "./stats.js";
 import { fit, text, paras, lines, fig, graph, drawGraphs, esc } from "./draw.js";
 import { page, app, $, $$, on, go, onLeave, mins } from "./ui.js";
+import { stage, tone } from "./town.js";
 import { icon } from "./icons.js";
 import { checkAnswer, mountInput } from "./mathinput.js";
 import { mountPad, unmountPad, padGone } from "./pad.js";
@@ -21,6 +22,8 @@ export function startRun(list, { mode = "topic", title = "Practice", back = "#/"
     qs: list.map((q) => ({ id: q.id, ord: q.choices ? (calcQ(q) || q.keep ? q.choices.map((_, i) => i) : shuffle(q.choices.map((_, i) => i))) : null, pick: null, ok: null, secs: 0, flag: 0, steps: q.steps ? {} : null })) };
   save(); go("#/" + slot + "/go");
 }
+// null: words, or something the checker could not read. Then you compare it with the solution yourself.
+const typedHit = (v, want) => { const r = checkAnswer(v, want); return r.ok || (r.unread || want.text ? null : false); };
 const save = () => set(slot, run);
 // a saved round is only good while all its questions still exist
 export const saved = (s) => { const r = kv[s]; return r && !r.done && r.qs.every((x) => items.has(x.id)) ? r : null; };
@@ -133,10 +136,13 @@ function result() {
   run.qs.forEach((a) => { const t = items.get(a.id).topic; by[t] = by[t] || [0, 0]; by[t][1]++; if (a.ok) by[t][0]++; });
   const sub = mock && topics.get(items.get(run.qs[0].id).topic).subject, lg = mock && !/^all/.test(run.test) && extra.sheet[sub];
   const best = mock ? Math.max(...events.filter((e) => e.kind === "mock" && e.test === run.test).map((e) => e.right / e.of)) : 0;
-  page(`<main class="pg res"><section class="big"><h1>${right} of ${n}</h1><p>${mock ? `${mins(run.total - Math.max(0, run.left))} used. Best ${Math.round(best * 100)}%.` : right === n ? "Every one right." : `${n - right} to see again.`}</p>
+  page(`<main class="pg res"><section class="big"><div class="stage" aria-hidden="true"></div><h1>${right} of ${n}</h1><p>${mock ? `${mins(run.total - Math.max(0, run.left))} used. Best ${Math.round(best * 100)}%.` : right === n ? "Every one right." : `${n - right} to see again.`}</p>
     <div class="row">${lg ? `<button class="go ch" id="lg">${esc(lg.longName)}</button><a class="ch b2" href="${run.back}">Done</a>` : `<a class="go ch" href="${run.back}">Done</a>`}${right < n ? `<button class="ch b2" id="again">Repeat these ${n - right}</button>` : ""}</div>
     <div class="bars">${Object.entries(by).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]).map(([t, [r, k]]) => `<a href="#/topic/${t}"><span>${esc(topics.get(t).title)}</span><i class="meter"><i style="width:${(r / k) * 100}%"></i></i><b>${r}/${k}</b></a>`).join("")}</div></section>
     <section class="rev">${run.qs.map((a, i) => { const q = items.get(a.id); return `<button class="ch rv ${a.ok ? "ok" : a.pick === null && !q.steps ? "" : "no"}" data-i="${i}"><b>${i + 1}</b><span>${text([].concat(q.stem)[0], calcQ(q))}</span></button>`; }).join("")}</section></main>`, { kind: "res" });
+  // one topic: the camera flies to its house, the light goes on when the topic is strong now
+  const ts = Object.keys(by), ss = [...new Set(ts.map((t) => topics.get(t).subject))], strong = ts.length === 1 && right / n >= 0.7 && tone(skills().get(ts[0])) === "y";
+  stage($(".stage"), ts.length === 1 ? { house: ts[0], ...(strong && !run.seen ? { party: ts[0], from: "h" } : {}) } : { focus: ss.length === 1 ? ss[0] : "" }); if (!run.seen) { run.seen = 1; save(); }
   on("#lg", () => startRun(longSet(sub), { title: lg.longName, back: "#/mock" }));
   on("#again", () => startRun(run.qs.filter((a) => !a.ok).map((a) => items.get(a.id)), { mode: "topic", title: "Again", back: run.back }));
   on(".rv", (b) => { run.i = +b.dataset.i; run.look = 1; save(); draw(); });
@@ -147,7 +153,7 @@ const toNum = (s) => { let x = String(s).replace(/[−–]/g, "-").replace(/[$,%
 function steps(q, a) {
   const c = calcQ(q), only = run.mode === "today" ? 1 : q.steps.length, host = $(".as"), at = Object.keys(a.steps).length;
   host.innerHTML = q.steps.slice(0, Math.min(only, at + 1)).map((s, i) => { const d = a.steps[i]; return `<section class="part"><h3>${esc(s.label || `Part ${LT[i] ? LT[i].toLowerCase() : i + 1}`)}</h3><div class="stem">${paras(typeof s.prompt === "string" ? s.prompt.replace(/^Part [A-F]\. /, "") : s.prompt, c)}</div>${d ? "" : `<div class="in"></div>`}
-    ${d ? `${d.typed ? `<p class="m">Your answer <b class="${d.hit === false ? "nt" : "yt"}">${esc(d.typed)}</b></p>` : ""}<div class="sol">${lines(s.solution, c)}${s.fig ? fig(s.fig) : ""}</div><div class="pts">${s.points.map((p, k) => `<label><input type="checkbox" data-s="${i}" data-p="${k}"${d.pts[k] ? " checked" : ""}><span>${text(p, c)}</span></label>`).join("")}</div>` : ""}</section>`; }).join("");
+    ${d ? `${d.typed ? `<p class="m">Your answer <b class="${d.hit === false ? "nt" : d.hit ? "yt" : ""}">${esc(d.typed)}</b></p>` : ""}<div class="sol">${lines(s.solution, c)}${s.fig ? fig(s.fig) : ""}</div><div class="pts">${s.points.map((p, k) => `<label><input type="checkbox" data-s="${i}" data-p="${k}"${d.pts[k] ? " checked" : ""}><span>${text(p, c)}</span></label>`).join("")}</div>` : ""}</section>`; }).join("");
   drawGraphs(app);
   const s = q.steps[at], more = at < only, ft = $("#ft"), prev = `<button class="ib" id="pv" aria-label="Previous"${run.i ? "" : " disabled"}>${icon("arrow-left")}</button>`;
   const got = () => { let g = 0, of = 0; Object.values(a.steps).forEach((d) => d.pts.forEach((p) => { of++; if (p) g++; })); return [g, of]; };
@@ -157,7 +163,7 @@ function steps(q, a) {
     else if (typed) { box.innerHTML = `<label class="num"><input inputmode="decimal" autocomplete="off" aria-label="Your answer"><span>${esc(s.unit || "")}</span></label>`; read = () => $("input", box).value; }
     else box.innerHTML = `<p class="m">Write it first, on paper or on the pad.</p>`;
     ft.innerHTML = `${prev}<span></span><button class="go ch" id="ck">${typed ? "Check" : "Show the answer"}</button>`;
-    const go1 = () => { const v = read().trim(); let hit = null; if (v) hit = s.num !== undefined ? Math.abs(toNum(v) - s.num) <= 0.06 : checkAnswer(v, s.expected).ok; if (hit === false && s.expected?.text) hit = null;   // words can be right in many ways, compare them yourself
+    const go1 = () => { const v = read().trim(); let hit = null; if (v) hit = s.num !== undefined ? Math.abs(toNum(v) - s.num) <= 0.06 : typedHit(v, s.expected);   // words can be right in many ways, compare them yourself
       a.steps[at] = { typed: v, hit, pts: s.points.map(() => (hit === true ? 1 : 0)) }; clock(); save(); steps(q, a); $$(".part", app)[at].scrollIntoView({ block: "start" }); };
     on("#ck", go1); $$("input", box).forEach((i) => (i.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go1(); } }));
   } else {

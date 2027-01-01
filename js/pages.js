@@ -1,15 +1,16 @@
 // Learn, lessons, cards, formulas, the graph lab, mock setup and history.
 import { kv, set, events, add, backup, merge } from "./store.js";
 import { core, extra, topics, items, byTopic, lessons, NAMES, ext, ofSubject, reached, lessonsOf } from "./content.js";
-import { skills, recent, freshest, shuffle, wrongIds, streak, day, daysTo, hardMix, nextTest, longSet, plan as planDays } from "./stats.js";
+import { skills, recent, freshest, shuffle, wrongIds, streak, day, daysTo, hardMix, longSet, plan as planDays } from "./stats.js";
 import { text, paras, lines, fig, graph, mathLines, adas, esc, table } from "./draw.js";
-import { page, on, onLeave, $, $$, app, go, mins, toast, dateText } from "./ui.js";
+import { page, on, onLeave, $, $$, app, go, mins, toast, dateText, T, loc } from "./ui.js";
 import { startRun, saved, resume } from "./quiz.js";
 import { importOld } from "./import.js";
 import { icon } from "./icons.js";
-import { tone } from "./home.js";
+import { place } from "./model.js";
+import { MODELS } from "./models/ap.js";
+import { tone, inExam, classes, when2, stage, link, switcher } from "./town.js";
 import { finder, wireFinder } from "./finder.js";
-import { street } from "./scene.js";
 
 const pct = (s) => (recent(s) === null ? "" : Math.round(recent(s) * 100) + "%");
 const doneLesson = (id) => events.some((e) => e.kind === "lesson" && e.lesson === id);
@@ -18,22 +19,28 @@ const doneLesson = (id) => events.some((e) => e.kind === "lesson" && e.lesson ==
 const practice = (t, back) => startRun(freshest((byTopic.get(t.id) || []).filter((q) => q.type === "mcq")).slice(0, 10), { title: t.title, back });
 
 const long = (sub, back) => startRun(longSet(sub), { title: extra.sheet[sub].longName, back });
-export function learn(sub = kv.learn || "calc") {
-  if (!NAMES[sub]) sub = "calc"; if (kv.learn !== sub) set("learn", sub);
-  const S = skills(), l = ofSubject(sub), units = [...new Set(l.map((t) => t.unit))], bad = wrongIds(sub).length;
-  const more = { calc: `<a class="ch b2" href="#/formulas">${icon("sigma")}Formulas</a>`, macro: `<a class="ch b2" href="#/read/macro">${icon("book-open")}Read it all</a><a class="ch b2" href="#/lab">${icon("flask-conical")}Graph lab</a><button class="ch b2" id="ev">${icon("move")}Which curve moves</button>`, psych: "" }[sub], sh = extra.sheet[sub];
-  const cards = deck(sub).length;
-  const uname = (u) => (sub === "calc" ? core.units[u] : sub === "macro" ? ["", "Basic economic concepts", "Indicators and the business cycle", "National income and price"][u] : ["Research methods", "", "Cognition", "Development and learning"][u]);
-  const on1 = l.filter(reached), lit = on1.filter((t) => tone(S.get(t.id)) === "y").length, test = nextTest(sub), first = (t) => on1.find((x) => (!test || !t || test.ids.includes(x.id)) && tone(S.get(x.id)) !== "y"), nx = first(true) || first(false) || on1[0];
-  const lamp = (t) => { const k = tone(S.get(t.id)); return `<i class="lamp ${k}" role="img" aria-label="${{ y: "Strong", h: "Learning", x: "Weak" }[k] || "Not started"}"></i>`; };
-  page(`<main class="pg learn" data-s="${sub}">${ext.tabs ? ext.tabs("ap") : ""}<div class="lt"><div class="tabs" role="group" aria-label="Class">${Object.entries(NAMES).map(([k, n]) => `<a href="#/learn/${k}" data-s="${k}"${k === sub ? ' aria-current="true"' : ""}>${n}</a>`).join("")}</div>${finder(sub)}</div>
-    <div class="street"><canvas aria-hidden="true"></canvas><p><b>${lit} of ${on1.length}</b> houses lit</p></div>
-    <div class="lg"><aside><button class="go ch nx" id="now"><span>Start now</span>${esc(nx.title)}</button>
-      <div class="tools"><button class="ch b2" id="hard">${icon("flame")}Hard mix, every unit so far</button>${bad ? `<button class="ch b2 bad" id="wr">${icon("rotate-ccw")}My mistakes, ${bad}</button>` : ""}${sh ? `<a class="ch b2" href="#/sheet/${sub}">${icon("star")}${esc(sh.name)}</a><button class="ch b2" id="lq">${icon("pencil")}${esc(sh.longName)}</button>` : ""}${cards ? `<a class="ch b2" href="#/cards/${sub}">${icon("layers")}Term cards</a>` : ""}${more}</div></aside>
-    <div class="us">${units.map((u) => { const ts = l.filter((t) => t.unit === u); return `<section class="unit"><h2>${u ? `Unit ${u}. ` : ""}${esc(uname(u))}</h2><div class="list">${ts.map((t) => `<a class="tp${reached(t) ? "" : " off"}" href="#/topic/${t.id}">${lamp(t)}<b>${esc(t.no)}</b><span>${esc(t.title)}</span><em>${pct(S.get(t.id))}</em></a>`).join("")}</div></section>`; }).join("")}</div></div></main>`, { menu: "Learn" });
-  onLeave(street($(".street canvas"), on1.map((t) => tone(S.get(t.id)))));
-  wireFinder(sub); on("#lq", () => long(sub, "#/learn/" + sub));
-  on("#now", () => practice(nx, "#/learn/" + sub));
+const day1 = (e) => new Date(e.date + "T12:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+// every unit of the AP course, also the ones the class has not started
+const COURSE = { macro: ["Basic economic concepts", "Indicators and the business cycle", "National income and price", "Financial sector", "Stabilization policies in the long run", "Open economy"], psych: ["Research methods", "Biological bases of behavior", "Cognition", "Development and learning", "Social psychology and personality", "Mental and physical health"] };
+export function learn(sub) {
+  if (!sub && kv.lastClass && ext.classes && kv.lastClass !== location.hash && /^#\/ders\//.test(kv.lastClass)) return go(kv.lastClass);
+  sub ||= kv.learn || "calc"; if (!NAMES[sub]) sub = "calc"; if (kv.learn !== sub) set("learn", sub); if (kv.lastClass !== "#/learn/" + sub) set("lastClass", "#/learn/" + sub);
+  const S = skills(), l = ofSubject(sub), bad = wrongIds(sub).length, me = classes().find((c) => c.id === sub), e = me.exam, sh = extra.sheet[sub];
+  const more = { calc: `<a href="#/formulas">${icon("sigma")}Formulas</a>`, macro: `<a href="#/read/macro">${icon("book-open")}Read it all</a><a href="#/lab">${icon("flask-conical")}Graph lab</a><button id="ev">${icon("move")}Which curve moves</button>`, psych: "" }[sub], cards = deck(sub).length;
+  const uname = (u) => (sub === "calc" ? core.units[u] : COURSE[sub][u - (sub === "macro" ? 1 : 0)]), us = sub === "calc" ? Object.keys(core.units).map(Number) : COURSE[sub].map((_, i) => i + (sub === "macro" ? 1 : 0));
+  // how far the class is: the last reached topic in the order of the class
+  const no = (t) => parseFloat(t.no), here = l.filter(reached).sort((a, b) => no(b) - no(a))[0], full = (u) => { const ts = l.filter((t) => t.unit === u), n = ts.filter(reached).length; return !n ? "n" : n === ts.length && u !== here.unit ? "d" : "p"; };
+  const strip = `<section class="unit uns"><h2>Units<small>Class is at ${sub === "calc" ? "note " : ""}${esc(here.no)}</small></h2><div>${us.map((u) => `<button class="${full(u)}" data-u="${u}" aria-label="Unit ${u}, ${esc(uname(u))}, ${{ d: "taught", p: "started", n: "not taught yet" }[full(u)]}">${u}</button>`).join("")}</div></section>`;
+  const row = (t) => { const k = tone(S.get(t.id)); return `<a class="tp${reached(t) ? "" : " off"}" href="#/topic/${t.id}"><i class="lamp ${k}" role="img" aria-label="${{ y: "Strong", h: "Learning", x: "Weak" }[k] || "Not started"}"></i><b>${esc(t.no)}</b><span>${esc(t.title)}</span>${t === here ? `<strong class="at">Class is here</strong>` : ""}<em>${pct(S.get(t.id))}</em></a>`; };
+  const group = (ts) => [...new Set(ts.map((t) => t.unit))].map((u) => `<h3 data-h="${u}">${u ? `Unit ${u}. ` : ""}${esc(uname(u))}</h3><div class="list">${ts.filter((t) => t.unit === u).map(row).join("")}</div>`).join("");
+  const on1 = l.filter(reached), mine = on1.filter(inExam), out = on1.filter((t) => !inExam(t)), later = l.filter((t) => !reached(t)), part = (h, ts, empty = []) => (ts.length || empty.length ? `<section class="unit"><h2>${h}</h2>${group(ts)}${empty.map((u) => `<h3 class="off" data-h="${u}">Unit ${u}. ${esc(uname(u))}</h3>`).join("")}</section>` : "");
+  page(`<main class="pg cls" data-s="${sub}"><div class="stage" aria-hidden="true" data-say="One house, one topic"></div><div class="col">${switcher(sub)}<h1>${NAMES[sub]}</h1>
+    ${e ? `<p class="exd"><b>${esc(e.title)} ${me.left === 0 ? "today" : me.left === 1 ? "tomorrow" : `in ${me.left} days`}</b><span>${day1(e)}${e.time ? ", " + e.time : ""}${e.room ? ", " + esc(e.room) : ""}</span></p>` : ""}
+    <button class="go ch nx" id="now">Start<span>${esc(me.next.title)}</span></button>
+    <div class="tools"><button id="hard">${icon("flame")}Hard mix</button>${bad ? `<button id="wr">${icon("rotate-ccw")}My mistakes, ${bad}</button>` : ""}${sh ? `<a href="#/sheet/${sub}">${icon("star")}${esc(sh.name)}</a><button id="lq">${icon("pencil")}${esc(sh.longName)}</button>` : ""}<a href="#/mock">${icon("timer")}Mock exam</a>${cards ? `<a href="#/cards/${sub}">${icon("layers")}Term cards</a>` : ""}${more}</div>
+    ${finder(sub)}${strip}${part(e ? `In this ${e.kind === "quiz" ? "quiz" : "exam"}<small>${me.ready} of ${me.of} ready</small>` : `Topics<small>${me.ready} of ${me.of} ready</small>`, mine)}${part("Not in this exam", out)}${part("Not taught yet", later, us.filter((u) => !l.some((t) => t.unit === u)))}</div></main>`, { menu: "Learn", kind: "sea" });
+  wireFinder(sub); link(); stage($(".stage"), { focus: sub }); on("[data-u]", (b) => $(`[data-h="${b.dataset.u}"]`).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" })); on("#lq", () => long(sub, "#/learn/" + sub));
+  on("#now", () => practice(me.next, "#/learn/" + sub));
   on("#hard", () => startRun(hardMix(sub), { title: "Hard mix", back: "#/learn/" + sub }));
   on("#wr", () => startRun(wrongIds(sub).slice(0, 20).map((i) => items.get(i)), { mode: "mistakes", title: "My mistakes", back: "#/learn/" + sub }));
   on("#ev", () => startRun(freshest((byTopic.get("macro-3.3") || []).filter((q) => q.id.startsWith("me"))).slice(0, 10), { title: "Which curve moves", back: "#/learn/macro" }));
@@ -44,8 +51,8 @@ export function topic(id) {
   const all = byTopic.get(id) || [], of = (k) => all.filter((q) => q.type === k), s = skills().get(id), les = lessonsOf(id), back = "#/topic/" + id;
   const sets = [["mcq", "Practice", 10], ["puzzle", "Quick puzzles", 10], ["frq", t.subject === "psych" ? "Article question" : "Written questions", 1]].filter(([k]) => of(k).length);
   const pics = les.flatMap((l) => l.blocks.map((b, i) => ({ l: l.id, i, b })).filter((x) => x.b.pic)).slice(0, 4);
-  page(`<main class="pg tpc" data-s="${t.subject}"><div><a class="tb" href="#/learn/${t.subject}">${icon("arrow-left")}${NAMES[t.subject]}</a><h1>${esc(t.title)}</h1><p class="m">${t.subject === "calc" ? "Class note " : ""}${esc(t.no)}${s ? `. ${s.right} of ${s.n} right so far` : ""}</p>
-    <div class="pick1">${of("mcq").length ? `<button class="go ch" data-k="mcq" data-c="10">Start<span>${Math.min(10, of("mcq").length)} questions</span></button>` : ""}
+  page(`<main class="pg tpc" data-s="${t.subject}"><div><a class="tb" href="#/learn/${t.subject}">${icon("arrow-left")}${NAMES[t.subject]}</a><h1>${esc(t.title)}</h1><p class="m">${t.subject === "calc" ? "Class note " : ""}${esc(t.no)}${s ? `. ${s.right} of ${s.n} right so far` : ""}</p>${reached(t) && !inExam(t) ? `<p class="noex">Not in the next exam</p>` : ""}
+    <div class="pick1">${of("mcq").length ? `<button class="go ch nx" data-k="mcq" data-c="10">Start<span>${Math.min(10, of("mcq").length)} questions</span></button>` : ""}
     ${les.map((l) => `<a class="ch set" href="#/lesson/${l.id}">${icon("book-open")}<b>${les.length > 1 ? esc(l.title || t.title) : "Read the lesson"}</b>${doneLesson(l.id) ? icon("check") : icon("chevron-right")}</a>`).join("")}
     <div class="more1">${sets.filter(([k]) => k !== "mcq").map(([k, n, c]) => `<button class="ch b2" data-k="${k}" data-c="${c}">${n}<em>${of(k).length}</em></button>`).join("")}${of("mcq").some((q) => q.level === 3) ? `<button class="ch b2" data-k="hard" data-c="10">Only hard ones<em>${of("mcq").filter((q) => q.level === 3).length}</em></button>` : ""}</div></div></div>${pics.length ? `<div class="peek n${pics.length}">${pics.map((x) => `<a href="#/lesson/${x.l}" data-at="${x.i}">${pic(x.b.pic)}<b>${text(x.b.term || x.b.h || "", t.subject === "calc")}</b></a>`).join("")}</div>` : ""}</main>`, { menu: "Learn" });
   on("[data-at]", (b) => sessionStorage.setItem("lessonAt", b.dataset.at));
@@ -76,6 +83,7 @@ export function lesson(id) {
   const t = topics.get(l.topic), c = t.subject === "calc", from = sessionStorage.getItem("lessonBack"); sessionStorage.removeItem("lessonBack");
   page(`<main class="pg les" data-s="${t.subject}"><a class="tb" id="bk" href="${from || "#/topic/" + t.id}">${icon("arrow-left")}${from ? "Back to the question" : `${NAMES[t.subject]} ${esc(t.no)}`}</a><h1>${esc(l.title || t.title)}</h1>${from ? "" : `<button class="go ch dn">Practice this</button>`}<div class="flow">${l.blocks.map((b, i) => block(b, i, c)).join("")}</div>
     <div class="row end"><button class="go ch dn" id="dn">${from ? "Back to the question" : "Practice this"}</button></div></main>`, { menu: "Learn" });
+  place($(".flow"), MODELS[id], "en");
   const spot = sessionStorage.getItem("lessonAt"); sessionStorage.removeItem("lessonAt");
   if (spot) { const el = $(`[data-b="${spot}"]`); if (el) { el.classList.add("here"); el.scrollIntoView({ block: "center" }); } }
   checks((i) => l.blocks[+i], c);
@@ -124,13 +132,12 @@ export function sheet(sub) {
 }
 // ---------- the days until the exams ----------
 export function plan() {
-  // one line for each class: exams first, then what to study
-  const nm = (x) => x.o?.sub || NAMES[x.s], short = (x) => on1(x).replace(nm(x) + ", ", "").replace(nm(x) + " ", "");
-  const byClass = (l) => { const g = new Map(); for (const x of [...l.filter((x) => x.exam).sort((a, b) => (a.exam.time || "") < (b.exam.time || "") ? -1 : 1), ...l.filter((x) => !x.exam)]) { const k = (x.exam ? "!" : "") + x.s; g.set(k, [...(g.get(k) || []), x]); } return [...g.values()].map((v) => v[0].exam ? `<p class="ex" data-s="${v[0].s}">${esc(on1(v[0]))}</p>` : `<p data-s="${v[0].s}"><b>${esc(nm(v[0]))}</b> ${v.map((x) => esc(short(x))).join(", ")}</p>`).join(""); };
-  const days = ext.plan ? ext.plan(planDays()) : planDays(), on1 = (x) => (x.o ? x.o.title : x.exam ? `${NAMES[x.s]} ${x.exam.title}${x.exam.time ? ", " + x.exam.time : ""}` : x.mock ? `${NAMES[x.s]} mock` : x.sheet ? extra.sheet[x.s]?.title || "" : topics.get(x.id).title), to = (x) => (x.o ? x.o.href : x.mock ? "#/mock" : x.sheet ? "#/sheet/" + x.s : "#/topic/" + x.id);
-  const name = (i) => (i === 1 ? "Tomorrow" : new Date(day() + i * 864e5 + 432e5).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" }));
-  const row = (x) => (x.exam ? `<b class="ex" data-s="${x.s}">${esc(on1(x))}</b>` : `<a data-s="${x.s}" href="${to(x)}"${x.done ? ' class="ok"' : ""}><i>${x.done ? icon("check") : ""}</i><span>${esc(on1(x))}</span><small>${x.o ? esc(x.o.sub) : x.id ? `${NAMES[x.s]} ${esc(topics.get(x.id).no)}` : NAMES[x.s]}</small></a>`);
-  page(`<main class="pg plan"><a class="tb" href="#/">${icon("arrow-left")}Today</a><h1>Plan</h1>${days.length ? `<div class="pl"><section class="now"><h2>Today</h2>${days[0].map(row).join("") || `<p class="m">Nothing left today.</p>`}</section><section class="then">${days.slice(1).map((l, i) => (l.length ? `<div><h3>${name(i + 1)}</h3>${byClass(l)}</div>` : "")).join("")}</section></div>` : `<p class="lead">No exam in the next two weeks.</p>`}</main>`, { menu: "Today" });
+  const days = ext.plan ? ext.plan(planDays()) : planDays(), nm = (x) => x.o?.sub || NAMES[x.s], tidy = (x, n) => x.replace(n + ", ", "").replace(n + " ", "").replace(/^./, (c) => c.toLocaleUpperCase(ext.plan ? "tr" : "en"));
+  const title = (x) => (x.o ? x.o.title : x.exam ? `${NAMES[x.s]} ${x.exam.title}` : x.mock ? T(`${NAMES[x.s]} mock`, "Deneme sınavı") : x.sheet ? extra.sheet[x.s]?.title || "" : topics.get(x.id).title), to = (x) => (x.o ? x.o.href : x.mock ? "#/mock" : x.sheet ? "#/sheet/" + x.s : "#/topic/" + x.id);
+  const date = (i) => new Date(day() + i * 864e5 + 432e5), item = (x) => `<a href="${to(x)}"${x.done ? ' class="ok"' : ""}><i>${x.done ? icon("check") : ""}</i><span>${esc(tidy(title(x), nm(x)))}</span></a>`;
+  const line = (l, i) => { const ex = l.filter((x) => x.exam).sort((a, b) => ((a.exam.time || "") < (b.exam.time || "") ? -1 : 1)), g = new Map(); l.filter((x) => !x.exam).forEach((x) => g.set(x.s, [...(g.get(x.s) || []), x]));
+    return `<section class="dy${i ? "" : " now"}"><h2><b>${date(i).getDate()}</b>${i === 0 ? T("Today", "Bugün") : i === 1 ? T("Tomorrow", "Yarın") : date(i).toLocaleDateString(loc(), { weekday: "long" })}</h2><div>${ex.map((x) => `<a class="ex" data-s="${x.s}" href="${x.o ? x.o.href : "#/learn/" + x.s}"><b>${esc(nm(x))}${T(" exam", " sınavı")}</b><span>${[x.exam.time && T(x.exam.time, x.exam.time.replace(":", ".")), x.exam.room || ext.room?.(x.s, x.exam.date)?.room].filter(Boolean).map(esc).join(", ")}</span></a>`).join("")}${[...g.values()].map((v, k) => { const dn = v.filter((x) => x.done).length; return `<details data-s="${v[0].s}"${i || k ? "" : " open"}><summary><b>${esc(nm(v[0]))}</b><span>${v.map((x) => esc(tidy(title(x), nm(x)))).join(", ")}</span><em>${dn ? `${dn}/` : ""}${v.length}</em></summary>${v.map(item).join("")}</details>`; }).join("") || (ex.length ? "" : `<p class="m">${T("Nothing left", "Boş")}</p>`)}</div></section>`; };
+  page(`<main class="pg plan"><h1>${T("Plan", "Plan")}</h1>${days.length ? days.map((l, i) => (l.length || !i ? line(l, i) : "")).join("") : `<p class="lead">${T("No exam in the next two weeks.", "Önündeki iki haftada sınav yok.")}</p>`}</main>`, { menu: "Today" });
 }
 export function lab(n = 0, s = 0) {
   const x = extra.labs[n], [a, r, p] = x[1], tabs = ["Start", "Short run", "Long run", ...(p ? ["Policy"] : [])], v = s ? x[1][s - 1] : [0, 0, 0, "All three curves cross at one point. This is long-run equilibrium.", "PL1", "YF", "natural rate"];
@@ -146,26 +153,27 @@ export function mock() {
   const gen = { calc: [15, 30], macro: [30, 35], psych: [25, 30] };
   Object.entries(gen).forEach(([s, [n, min]]) => tests.push({ id: "all-" + s, s, n, min, title: "Everything so far", ids: ofSubject(s).filter(reached).map((t) => t.id) }));
   const pool = (t) => t.ids.flatMap((i) => (byTopic.get(i) || []).filter((q) => q.type === "mcq" && !(t.s === "calc" && q.calc)));
-  page(`<main class="pg"><h1>Mock</h1>${r ? `<button class="go ch" id="mk">Continue ${esc(r.title)}<span>${mins(r.left)} left</span></button>` : ""}<div class="mocks">${["psych", "macro", "calc"].map((s) => `<section data-s="${s}"><h2>${NAMES[s]}</h2>${tests.filter((t) => t.s === s).map((t) => `<button class="ch set mk" data-id="${t.id}"><b>${esc(t.title)}</b><em>${t.date ? `${daysTo(t.date) === 0 ? "Today" : daysTo(t.date) === 1 ? "Tomorrow" : `In ${daysTo(t.date)} days`}<br>` : ""}${t.n} questions, ${t.min} min${best(t.id) !== null ? `, best ${best(t.id)}%` : ""}</em></button>`).join("")}${extra.sheet[s] ? `<button class="ch set mq" data-l="${s}"><b>${esc(extra.sheet[s].longName)}</b><em>The written part of the exam</em></button>` : ""}</section>`).join("")}</div>${ext.mocks ? ext.mocks() : ""}</main>`, { menu: "Mock" });
+  const info = (t) => `${t.n} ${T("questions", "soru")}, ${t.min} ${T("min", "dk")}${best(t.id) !== null ? `, ${T("best", "en iyi")} ${T(`${best(t.id)}%`, `%${best(t.id)}`)}` : ""}`, cs = classes();
+  page(`<main class="pg mks"><h1>${T("Mock exams", "Denemeler")}</h1>${r ? `<button class="go ch" id="mk">${T("Continue", "Devam et")}<span>${esc(r.title)}, ${mins(r.left)}</span></button>` : ""}${cs.map((c) => `<section data-s="${c.id}"><div><h2>${esc(c.name)}</h2><p>${c.left !== null ? `${new Date(c.exam.date + "T12:00").toLocaleDateString(loc(), { day: "numeric", month: "long" })}, ${when2(c.left)}` : ""}</p></div><div class="mkl">${c.ap ? tests.filter((t) => t.s === c.id).map((t) => `<button class="mk" data-id="${t.id}"><b>${esc(t.title)}</b><em>${info(t)}</em></button>`).join("") + (extra.sheet[c.id] ? `<button class="mq" data-l="${c.id}"><b>${esc(extra.sheet[c.id].longName)}</b><em>${T("The written part", "Yazılı bölüm")}</em></button>` : "") : ext.mocks(c.id)}</div></section>`).join("")}</main>`, { menu: "Mock", kind: "sea" });
   on(".mq", (b) => long(b.dataset.l, "#/mock"));
   on("#mk", () => resume("mock"));
   on(".mk", (b) => { const t = tests.find((x) => x.id === b.dataset.id);
     // the same number from each topic, as far as possible
     const by = shuffle(t.ids).map((i) => freshest(pool({ ...t, ids: [i] }))).filter((l) => l.length), list = [], stems = new Set(); while (list.length < t.n && by.some((l) => l.length)) for (const l of by) { const q = l.shift(); if (q && list.length < t.n && !stems.has(String(q.stem))) { stems.add(String(q.stem)); list.push(q); } }
     const start = () => startRun(shuffle(list), { mode: "mock", title: `${NAMES[t.s]}, ${t.title}`, back: "#/mock", minutes: t.min, test: t.id });
-    if (!r) return start(); if (b.dataset.sure) return start(); b.dataset.sure = 1; $("em", b).textContent = "This replaces the mock you started. Tap again."; });
+    if (!r) return start(); if (b.dataset.sure) return start(); b.dataset.sure = 1; $("em", b).textContent = T("This replaces the mock you started. Tap again.", "Başladığın deneme silinir. Bir daha dokun."); });
 }
 
 // ---------- history ----------
 export function history() {
   const S = skills(), real = events.filter((e) => e.item && !e.kind && e.mode !== "import"), days = []; for (let i = 13; i >= 0; i--) { const d = day(Date.now() - i * 864e5), l = real.filter((e) => day(e.t) === d); days.push([d, l.length, l.filter((e) => e.ok).length]); }
   const max = Math.max(10, ...days.map((d) => d[1])), mocks = events.filter((e) => e.kind === "mock").reverse(), mis = [0, 0, 0, 0], lastMis = {}; events.filter((e) => e.kind === "mistake").forEach((e) => (lastMis[e.ref] = e.mistake)); Object.values(lastMis).forEach((m) => mis[m]++);
-  const sure = real.filter((e) => e.confidence === 2), sr = sure.filter((e) => e.ok).length, weak = [...S].filter(([t, s]) => topics.has(t) && s.n >= 3).map(([t, s]) => [topics.get(t), recent(s)]).sort((a, b) => a[1] - b[1]).slice(0, 6);
-  page(`<main class="pg"><h1>History</h1>${real.length ? `<div class="cols"><section><h2>Last 14 days</h2><div class="days">${days.map(([d, n, ok]) => `<div title="${n} answers"><i style="height:${(n / max) * 100}%"><i style="height:${n ? (ok / n) * 100 : 0}%"></i></i><small>${new Date(d).getDate()}</small></div>`).join("")}</div><p>${real.length} answers, ${Math.round((real.filter((e) => e.ok).length / real.length) * 100)}% right. ${streak()} ${streak() === 1 ? "day" : "days"} in a row.${sure.length ? ` When you said sure, you were right ${Math.round((sr / sure.length) * 100)}% of the time.` : ""}</p></section>
-    <section><h2>Weakest topics</h2>${weak.length ? `<div class="bars">${weak.map(([t, r]) => `<a href="#/topic/${t.id}"><span>${esc(t.title)}</span><i class="meter"><i style="width:${r * 100}%"></i></i><b>${Math.round(r * 100)}%</b></a>`).join("")}</div>` : `<p class="m">Answer a few more questions first.</p>`}</section>
-    ${mocks.length ? `<section><h2>Mocks</h2>${table([["Mock", "Score", "Time"], ...mocks.slice(0, 12).map((e) => [e.title, `${e.right} of ${e.of}`, mins(e.seconds)])])}</section>` : ""}${mis.some(Boolean) ? `<section><h2>Why you miss</h2>${table([["Reason", "Times"], ...["Did not know it", "Mixed up two ideas", "Read too fast", "Calculation slip"].map((n, i) => [n, String(mis[i])]).filter((x) => x[1] !== "0")])}</section>` : ""}</div>` : `<p class="lead">Your answers will show up here.</p>`}
-    <section class="keep"><h2>Your progress</h2><div class="row"><button class="ch b2" id="ex">${icon("download")}Save a copy</button><button class="ch b2" id="im">${icon("upload")}Load a copy</button><input type="file" id="fi" accept=".json,application/json" hidden></div></section></main>`, { menu: "History" });
+  const sure = real.filter((e) => e.confidence === 2), sr = sure.filter((e) => e.ok).length, pr = Math.round((real.filter((e) => e.ok).length / Math.max(1, real.length)) * 100), ps = Math.round((sr / Math.max(1, sure.length)) * 100), all = new Map(classes().flatMap((c) => c.topics.map((t) => [t.id, t]))), weak = [...S].filter(([t, s]) => all.has(t) && s.n >= 3).map(([t, s]) => [all.get(t), recent(s)]).sort((a, b) => a[1] - b[1]).slice(0, 6);
+  page(`<main class="pg"><h1>${T("History", "Geçmiş")}</h1>${real.length ? `<div class="cols"><section><h2>${T("Last 14 days", "Son 14 gün")}</h2><div class="days">${days.map(([d, n, ok]) => `<div title="${n} ${T("answers", "cevap")}"><i style="height:${(n / max) * 100}%"><i style="height:${n ? (ok / n) * 100 : 0}%"></i></i><small>${new Date(d).getDate()}</small></div>`).join("")}</div><p>${T(`${real.length} answers, ${pr}% right. ${streak()} ${streak() === 1 ? "day" : "days"} in a row.${sure.length ? ` When you said sure, you were right ${ps}% of the time.` : ""}`, `${real.length} cevap, %${pr} doğru. ${streak()} gün üst üste.${sure.length ? ` Emin olduğunda %${ps} doğru bildin.` : ""}`)}</p></section>
+    <section><h2>${T("Weakest topics", "En zayıf konular")}</h2>${weak.length ? `<div class="bars">${weak.map(([t, r]) => `<a href="${t.href}"><span>${esc(t.title)}</span><i class="meter"><i style="width:${r * 100}%"></i></i><b>${T(`${Math.round(r * 100)}%`, `%${Math.round(r * 100)}`)}</b></a>`).join("")}</div>` : `<p class="m">${T("Answer a few more questions first.", "Önce birkaç soru daha çöz.")}</p>`}</section>
+    ${mocks.length ? `<section><h2>${T("Mocks", "Denemeler")}</h2>${table([[T("Mock", "Deneme"), T("Score", "Puan"), T("Time", "Süre")], ...mocks.slice(0, 12).map((e) => [e.title, `${e.right}/${e.of}`, mins(e.seconds)])])}</section>` : ""}${mis.some(Boolean) ? `<section><h2>${T("Why you miss", "Neden kaçıyor")}</h2>${table([[T("Reason", "Sebep"), T("Times", "Kaç kez")], ...T(["Did not know it", "Mixed up two ideas", "Read too fast", "Calculation slip"], ["Bilmiyordum", "İki şeyi karıştırdım", "Hızlı okudum", "İşlem hatası"]).map((n, i) => [n, String(mis[i])]).filter((x) => x[1] !== "0")])}</section>` : ""}</div>` : `<p class="lead">${T("Your answers will show up here.", "Cevapların burada birikecek.")}</p>`}
+    <section class="keep"><h2>${T("Your progress", "İlerlemen")}</h2><div class="row"><button class="ch b2" id="ex">${icon("download")}${T("Save a copy", "Kopyasını sakla")}</button><button class="ch b2" id="im">${icon("upload")}${T("Load a copy", "Kopya yükle")}</button><input type="file" id="fi" accept=".json,application/json" hidden></div></section></main>`, { menu: "History", kind: "sea" });
   on("#ex", () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([backup()], { type: "application/json" })); a.download = `ap-progress-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
   on("#im", () => $("#fi").click());
-  $("#fi").onchange = async (e) => { try { const j = JSON.parse(await e.target.files[0].text()); const n = j.app === "ap-study" ? merge(j.events) : importOld(j); if (n < 0) throw 0; toast(n ? `${n} answers added` : "Nothing new in this file"); history(); } catch { toast("This file is not a progress copy."); } };
+  $("#fi").onchange = async (e) => { try { const j = JSON.parse(await e.target.files[0].text()); const n = j.app === "ap-study" ? merge(j.events) : importOld(j); if (n < 0) throw 0; toast(n ? T(`${n} answers added`, `${n} cevap eklendi`) : T("Nothing new in this file", "Bu dosyada yeni bir şey yok")); history(); } catch { toast(T("This file is not a progress copy.", "Bu dosya bir ilerleme kopyası değil.")); } };
 }

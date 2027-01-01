@@ -58,7 +58,7 @@ function tokenize(src) {
       for (const w of splitWord(s.slice(i, j).toLowerCase())) push("id", w);
       i = j; continue;
     }
-    if ("+-*/^(),".includes(c)) { push(c, c); i++; continue; }
+    if ("+-±*/^(),".includes(c)) { push(c, c); i++; continue; }
     throw new Error(`unexpected '${c}'`);
   }
   // insert implicit multiplication between num/id/close-paren -> id/num/open-paren/func
@@ -86,7 +86,7 @@ function parse(src) {
 
   function parseExpr() {
     let node = parseTerm();
-    while (peek() && (peek().t === "+" || peek().t === "-")) {
+    while (peek() && (peek().t === "+" || peek().t === "-" || peek().t === "±")) {
       const op = tokens[p++].t;
       node = { kind: "op", op, a: node, b: parseTerm() };
     }
@@ -102,7 +102,7 @@ function parse(src) {
   }
   // A leading minus applies after the power: -x^2 is -(x^2), like on paper.
   function parseUnary() {
-    if (peek() && (peek().t === "-" || peek().t === "+")) {
+    if (peek() && (peek().t === "-" || peek().t === "+" || peek().t === "±")) {
       const op = tokens[p++].t;
       return { kind: "op", op, a: { kind: "num", v: 0 }, b: parseUnary() };
     }
@@ -113,7 +113,7 @@ function parse(src) {
     if (peek() && peek().t === "^") {
       p++; let exp = parseUnary();
       // e^3x means e^(3x), the way it is written on paper (only for e, so x^2y stays x²·y).
-      if (base.kind === "var" && base.name === "e" && exp.kind === "num" && peek()?.imp && tokens[p + 1]?.t === "id" && !(tokens[p + 1].v in FUNCS)) {
+      if (base.kind === "var" && base.name === "e" && (exp.kind === "num" || (exp.op === "-" && exp.a.v === 0 && exp.b.kind === "num")) && peek()?.imp && tokens[p + 1]?.t === "id" && !(tokens[p + 1].v in FUNCS)) {
         p++; exp = { kind: "op", op: "*", a: exp, b: parseAtom() };
       }
       return { kind: "op", op: "^", a: base, b: exp };
@@ -197,11 +197,16 @@ export function evalAt(node, env) {
     case "op": {
       const a = evalAt(node.a, env), b = evalAt(node.b, env);
       switch (node.op) {
+        case "±": throw new Error("two values");
         case "+": return a + b;
         case "-": return a - b;
         case "*": return a * b;
         case "/": return a / b;
-        case "^": return Math.pow(a, b);
+        case "^": {
+          const q = node.b;   // (-3)^(1/3): an odd root of a negative number is real
+          if (a < 0 && q.op === "/" && q.a.kind === "num" && q.b.kind === "num" && Number.isInteger(q.a.v) && q.b.v % 2 === 1) return (q.a.v % 2 ? -1 : 1) * Math.pow(-a, b);
+          return Math.pow(a, b);
+        }
       }
       return NaN;
     }
@@ -221,20 +226,27 @@ export function parseExpr(src) { return parse(src); }
 // - expected can be { set: [v1, v2, ...] }          → expression value matches any (useful for "which x" answers)
 // - expected can be { text: "<string>"|[...] }      → strict normalized text match (for symbolic/notation answers)
 // Units after a number ("1 m/s", "28 meters", "5 min") are fine on a number answer: they are cut off before checking.
-const UNIT = /\s*(m|meters?|metres?|cm|km|ft|feet|foot|in|inches|miles?|units?|s|sec|seconds?|min|minutes?|h|hrs?|hours?|days?|degrees?|liters?|litres?|L|gallons?|gal|people|students|items?|dollars?|grams?|g|kg|pounds?|lbs?|cubic\s+\w+|square\s+\w+)(\s*(\/|per)\s*(s|sec|seconds?|min|minutes?|h|hr|hours?|days?|years?|items?)(\^?2|²)?)?\.?$/i;
+const U1 = String.raw`(?:cubic|square|sq|cu)\.?\s+[a-z]+|(?:milli|centi|kilo)?(?:met(?:er|re)|gram|lit(?:er|re))s?|mm|cm|km|mg|kg|mi|ft|feet|foot|in|inch(?:es)?|miles?|m|units?|milliseconds?|ms|sec|seconds?|s|min|minutes?|hrs?|hours?|h|days?|weeks?|months?|years?|yrs?|radians?|rad|(?:°|degrees?)\s*(?:celsius|fahrenheit|c|f)?|celsius|fahrenheit|c|f|ml|l|gallons?|gal|lux|lx|people|persons?|students|users|bacteria|cars?|items?|dollars?|tons?|tonnes?|kwh|kilowatt[\s-]*hours?|kilowatts?|kw|g|pounds?|lbs?|beats?|bpm`;
+const POW = String.raw`(?:\s*(?:\^?[23]|[²³]|squared|cubed))?`;
+// A unit only counts after a finished number (a digit, a bracket, pi or e), so "-sqrt3" or "2sin(1)" are never cut.
+const UNIT = new RegExp(`(?<=[\\d)π]|pi|(?<![a-z])e)\\s*(?:${U1})${POW}(?:\\s*(?:\\/|per)\\s*(?:${U1})${POW})*\\.?$|(?<=[\\d)π]|pi|(?<![a-z])e)\\s+per\\s+(?:${U1})\\.?$|(?<=\\d)\\s*%$`, "i");
+const cutUnit = (s) => s.replace(UNIT, "").trim();
+// "-1±√17" is two values, and the sign can stand anywhere in the answer.
+const PM = /±|\+\s*\/\s*-|\+\s*-/g;
+const bothSigns = (p) => (p.search(PM) < 0 ? [p] : [p.replace(PM, (m, at) => (at ? "+" : "")), p.replace(PM, "-")]);
 export function checkAnswer(studentText, expected, opts = {}) {
   let raw = (studentText || "").trim();
-  if ((typeof expected.num === "number" || Array.isArray(expected.set)) && /\d\s*[a-z]/i.test(raw) && UNIT.test(raw)) raw = raw.replace(UNIT, "").trim();
+  if (typeof expected.num === "number") raw = cutUnit(raw.replace(/(\d),(?=\d{3}(?!\d))/g, "$1"));   // 3,000 is one number
+  else if (Array.isArray(expected.set)) raw = cutUnit(raw);
   if (!raw) return { ok: false, reason: "empty" };
   // "All values" answers: the student lists them ("1, 3", "x=1 and x=3", "±2"). Every listed value must be
   // right and every value in the key must be listed, so half an answer is not full marks.
   if (Array.isArray(expected.set)) {
     const tolS = expected.tol || 1e-4;
-    const pieces = raw.split(/,|;|\band\b|\bor\b/i).map((p) => p.trim().replace(/^[a-z]\s*=\s*/i, "")).map((p) => (/\d\s*[a-z]/i.test(p) ? p.replace(UNIT, "").trim() : p)).filter(Boolean)
-      .flatMap((p) => /^(±|\+-|\+\/-)/.test(p) ? [p.replace(/^(±|\+-|\+\/-)/, ""), "-(" + p.replace(/^(±|\+-|\+\/-)/, "") + ")"] : [p]);
+    const pieces = raw.split(/,|;|\band\b|\bor\b/i).map((p) => cutUnit(p.trim().replace(/^[a-z]'*(\([^()=]*\))?\s*[=≈]\s*/i, ""))).filter(Boolean).flatMap(bothSigns);
     const got = [];
     for (const p of pieces) {
-      let v; try { v = evalAt(parse(p), {}); } catch (e) { return { ok: false, reason: "parse: " + e.message }; }
+      let v; try { v = evalAt(parse(p), {}); } catch (e) { return { ok: false, unread: true, reason: "parse: " + e.message }; }
       const k = expected.set.findIndex((w) => approx(v, w, tolS));
       if (k < 0) return { ok: false, reason: "set" };
       got[k] = true;
@@ -252,20 +264,23 @@ export function checkAnswer(studentText, expected, opts = {}) {
       const [L, R] = raw.split("=").map((t) => parse(t.trim()));
       const vars = new Set([...varsOf(L), ...varsOf(R)]);
       const keyHasY = expected.expr && hasVar(parse(expected.expr), "y");
-      if (vars.has("y") && [...vars].every((v) => v === "x" || v === "y") && !keyHasY) lineNode = { kind: "solveY", L, R };
+      if (vars.has("y") && [...vars].every((v) => v === "x" || v === "t" || v === "y") && !keyHasY) lineNode = { kind: "solveY", L, R };
     } catch { /* left side like f'(x): keep the right side only */ }
   }
 
   if (expected.text) {
     const want = Array.isArray(expected.text) ? expected.text : [expected.text];
-    const n = normText(text);
-    for (const w of want) if (normText(w) === n) return { ok: true };
+    const n = normText(text), whole = normText(raw);
+    for (const w of want) { const k = normText(w); if (k === n || k === whole) return { ok: true }; }
     return { ok: false, reason: "text" };
   }
 
+  // Two results for a question with one number ("a=5, b=3"): not read as the last one.
+  if (typeof expected.num === "number" && /[,;]|\band\b/i.test(raw)) return { ok: false, unread: true, reason: "list" };
+
   // Try to parse
   let node = lineNode;
-  if (!node) try { node = parse(text); } catch (e) { return { ok: false, reason: "parse: " + e.message }; }
+  if (!node) try { node = parse(text); } catch (e) { return { ok: false, unread: true, reason: "parse: " + e.message }; }
 
   const tol = expected.tol || 1e-4;
 
@@ -277,7 +292,7 @@ export function checkAnswer(studentText, expected, opts = {}) {
       }
       if (approx(v, expected.num, tol)) return { ok: true };
       return { ok: false, reason: "num" };
-    } catch (e) { return { ok: false, reason: "eval: " + e.message }; }
+    } catch (e) { return { ok: false, unread: true, reason: "eval: " + e.message }; }
   }
 
   if (Array.isArray(expected.set)) {
@@ -285,7 +300,7 @@ export function checkAnswer(studentText, expected, opts = {}) {
       const v = evalAt(node, {});
       for (const w of expected.set) if (approx(v, w, tol)) return { ok: true };
       return { ok: false, reason: "set" };
-    } catch (e) { return { ok: false, reason: "eval: " + e.message }; }
+    } catch (e) { return { ok: false, unread: true, reason: "eval: " + e.message }; }
   }
 
   if (expected.expr) {
@@ -298,7 +313,7 @@ export function checkAnswer(studentText, expected, opts = {}) {
     for (const x of samples) {
       let a, b;
       const env = { x, t: x, u: x, h: 0.001, y: 0.6 + 0.45 * x };   // y moves with x so x and y never cancel by accident
-      try { a = evalAt(node, env); } catch (e) { return { ok: false, reason: "eval@x=" + x + ": " + e.message }; }
+      try { a = evalAt(node, env); } catch (e) { return { ok: false, unread: true, reason: "eval@x=" + x + ": " + e.message }; }
       try { b = evalAt(other, env); } catch (e) { return { ok: false, reason: "key-eval@x=" + x + ": " + e.message }; }
       if (Number.isNaN(a) && Number.isNaN(b)) continue;   // outside both domains (sqrt, ln of a negative)
       if (!approx(a, b, Math.max(tol, 1e-4 * Math.abs(b)))) return { ok: false, reason: `diverges at x=${x}: ${a.toFixed(4)} vs ${b.toFixed(4)}` };
@@ -325,9 +340,10 @@ function normText(s) {
 // Simple formatter; good for the shapes the student types. Not a full pretty-printer.
 export function toTeX(src) {
   if (!src || !src.trim()) return "";
-  let node;
-  try { node = parse(src); } catch { return escapeTex(src); }
-  return teX(node);
+  // "x = -2±√3": the name on the left and the two signs are kept, the rest is drawn as math
+  const m = src.match(/^(\s*[a-z]\s*=)?(.*)$/is);
+  try { return (m[1] || "") + teX(parse(m[2].replace(PM, "±")));
+  } catch { return escapeTex(src); }
 }
 
 function teX(n, parentPrec = 0) {
@@ -350,12 +366,13 @@ function teX(n, parentPrec = 0) {
     return `${mapping[n.name] || `\\operatorname{${n.name}}`}\\left(${inside}\\right)`;
   }
   if (n.kind === "op") {
-    const P = { "+": 1, "-": 1, "*": 2, "/": 2, "^": 4 };
+    const P = { "±": 1, "+": 1, "-": 1, "*": 2, "/": 2, "^": 4 };
     if (n.op === "/") return `\\frac{${teX(n.a, 0)}}{${teX(n.b, 0)}}`;
     if (n.op === "^") return `${teX(n.a, 5)}^{${teX(n.b, 0)}}`;
     const prec = P[n.op];
-    const op = n.op === "*" ? " \\cdot " : n.op === "+" ? " + " : " - ";
-    const txt = `${teX(n.a, prec)}${op}${teX(n.b, prec + 1)}`;
+    const op = n.op === "±" ? " \\pm " : n.op === "*" ? " \\cdot " : n.op === "+" ? " + " : " - ";
+    const sign = prec === 1 && n.a.kind === "num" && n.a.v === 0;   // a sign in front, not 0 minus something
+    const txt = sign ? `${op.trim()} ${teX(n.b, 2)}` : `${teX(n.a, prec)}${op}${teX(n.b, prec + 1)}`;
     return prec < parentPrec ? `\\left(${txt}\\right)` : txt;
   }
   return "";
