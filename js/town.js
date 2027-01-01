@@ -6,7 +6,7 @@ export const tone = (s) => { const r = recent(s); return r === null ? "" : r >= 
 // the topics of the next exam. The ones outside it are never shown as if they were asked
 export const inExam = (t) => { const e = nextTest(t.subject); return !e || e.ids.includes(t.id); };
 export function classes() {
-  const ap = Object.keys(NAMES).map((s) => { const e = nextTest(s), l = housesOf(s).filter((h) => h.ids.some((i) => reached(topics.get(i)))).map((h) => ({ id: h.id, ids: partsOf(h), no: h.no, title: h.title, size: h.size, href: "#/topic/" + h.id, tone: tone(joined(partsOf(h))), in: h.ids.some((i) => inExam(topics.get(i))) })), mine = l.filter((h) => h.in), nx = mine.find((h) => h.tone !== "y") || mine[0] || l[0];
+  const ap = Object.keys(NAMES).map((s) => { const e = nextTest(s), l = housesOf(s).filter((h) => h.ids.some((i) => reached(topics.get(i)))).map((h) => ({ id: h.id, ids: partsOf(h), no: h.no, title: h.title, size: h.size, href: "#/topic/" + h.id, tone: tone(joined(partsOf(h))), in: h.ids.some((i) => inExam(topics.get(i))) })).sort((x, y) => parseFloat(x.no) - parseFloat(y.no)), mine = l.filter((h) => h.in), nx = mine.find((h) => h.tone !== "y") || mine[0] || l[0];
     return { id: s, ap: 1, name: NAMES[s], href: "#/learn/" + s, exam: e ? { ...e, ...(ext.room?.(s, e.date) || {}) } : null, next: nx, go: "#/topic/" + nx.id, topics: l }; });
   const key = (c) => (c.exam && daysTo(c.exam.date) >= 0 ? c.exam.date + (c.exam.time || "") : "9");
   return [...ap, ...(ext.classes ? ext.classes() : [])].map((c) => ({ ...c, left: key(c) === "9" ? null : daysTo(c.exam.date), ready: c.topics.filter((t) => t.in !== false && t.tone === "y").length, of: c.topics.filter((t) => t.in !== false).length })).sort((a, b) => key(a).localeCompare(key(b)));

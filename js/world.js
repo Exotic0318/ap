@@ -17,12 +17,13 @@ function join(list) {
   const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(P, 3)); g.setAttribute("normal", new T.BufferAttribute(N, 3)); g.setAttribute("color", new T.BufferAttribute(C, 3)); g.setIndex(new T.BufferAttribute(I, 1)); return g;
 }
 const at = (x, y, z, turn = 0, s = 1) => new T.Matrix4().compose(V(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(0, turn, 0)), V(s, s, s));
-// the houses stand in rows from the pier to the hill, every second row runs the other way, so one path passes every door
+// The houses read like a page (Ali, 2027-01-01): the first topic far left, the next one on its right, the last one near right.
+// The rows are built from the pier to the hill, so the list comes in backwards and every row fills from right to left.
 function rows(list, R, slot) {
   const out = []; let i = 0, row = 0, z = R * 0.77;
   while (i < list.length) {
     const big = Math.max(...list.slice(i, i + 3).map((t) => WIDE[t.size - 1])), zz = z - big * 0.82; if (zz < -R * 0.66) return null;
-    const hw = R * 0.87 * Math.sqrt(Math.max(0, 1 - (zz / (R * 0.9)) ** 2)), dz = Math.abs(zz - slot.z), clear = slot.r + big * 0.72, free = dz < clear ? Math.sqrt(clear * clear - dz * dz) : 0, segs = free ? [[-hw, -free], [free, hw]] : [[-hw, hw]], dir = row % 2 ? -1 : 1; if (dir < 0) segs.reverse().forEach((s) => s.reverse());
+    const hw = R * 0.87 * Math.sqrt(Math.max(0, 1 - (zz / (R * 0.9)) ** 2)), dz = Math.abs(zz - slot.z), clear = slot.r + big * 0.72, free = dz < clear ? Math.sqrt(clear * clear - dz * dz) : 0, segs = free ? [[-hw, -free], [free, hw]] : [[-hw, hw]], dir = -1; if (dir < 0) segs.reverse().forEach((s) => s.reverse());
     const mine = []; let deep = 0;
     for (const [a, b] of segs) { const room = Math.abs(b - a), got = []; let sum = 0; while (i < list.length) { const w = WIDE[list[i].size - 1] * 2 + 0.34; if (sum + w > room) break; got.push([i, w]); sum += w; i++; } const gap = got.length ? Math.min(0.9, (room - sum) / got.length) : 0; let x = (a + b) / 2 - dir * (sum + gap * got.length) / 2; for (const [n, w] of got) { x += (dir * (w + gap)) / 2; mine.push({ n, x, r: WIDE[list[n].size - 1] }); x += (dir * (w + gap)) / 2; deep = Math.max(deep, WIDE[list[n].size - 1]); } }
     if (mine.length) { mine.forEach((m) => out.push({ ...m, z: zz + (big - m.r) * 0.5, row, dir, side: hw })); z = zz - deep * 0.82 - 0.42; } else z -= 0.4; row++; if (z < -R) return null;
@@ -31,7 +32,9 @@ function rows(list, R, slot) {
 }
 function island(c, seed) {
   const r = rand(seed), [sr, ss] = SLOT[c.id] || [2, 1], slot = { x: 0, z: 0, r: sr }; let R = Math.max(3.5, sr + 1.5), spots = null;
-  for (; R < 16; R += 0.15) { slot.z = -(R - sr - 0.55); spots = rows(c.topics, R, slot); if (spots) break; } spots.sort((a, b) => a.n - b.n);
+  for (; R < 16; R += 0.15) { slot.z = -(R - sr - 0.55); spots = rows([...c.topics].reverse(), R, slot); if (spots) break; } spots.forEach((s) => (s.n = c.topics.length - 1 - s.n));
+  // the path still runs to and fro, so it passes every door without crossing the island
+  const way0 = [...new Set(spots.map((s) => s.row))].sort((a, b) => a - b).flatMap((q, i) => spots.filter((s) => s.row === q).sort((a, b) => (i % 2 ? b.x - a.x : a.x - b.x)).map((s) => ({ ...s, dir: i % 2 ? -1 : 1 }))); spots.sort((a, b) => a.n - b.n);
   const rise = Math.min(2.6, R * 0.34), hill = (x, z) => 0.56 + rise * smooth(-0.72, 0.72, -z / R) - 0.22 * smooth(0.5, 1, Math.abs(x) / R) + 0.06 * Math.sin(x * 1.3 + seed) * Math.cos(z * 1.1);
   // flat ground under every house and under the landmark
   const flat = [...spots.map((s) => [s.x, s.z, s.r * 0.95, hill(s.x, s.z)]), [slot.x, slot.z, sr * 0.98, hill(slot.x, slot.z + 0.3)]], H = (x, z) => { let h = hill(x, z); for (const [a, b, q, y] of flat) { const d = Math.hypot(x - a, z - b); if (d < q + 0.5) h += (y - h) * (1 - smooth(q, q + 0.5, d)); } return h; };
@@ -45,9 +48,9 @@ function island(c, seed) {
   const grass = (x, y, z, dark) => { P.push(x, y, z); const e = 0.12, n = V(H(x - e, z) - H(x + e, z), 2 * e, H(x, z - e) - H(x, z + e)).normalize(); NN.push(n.x, n.y, n.z); const q = Math.sin(x * 1.7 + seed) * Math.cos(z * 1.9 + seed) + Math.sin(x * 4.1 - z * 3.3) * 0.35; tint.copy(base[0]).lerp(q > 0 ? base[1] : base[2], Math.min(1, Math.abs(q)) * 0.75).offsetHSL(0, 0, (r() - 0.5) * 0.018 - dark); C.push(tint.r, tint.g, tint.b); };
   let last = null; for (let k = 0; k <= G; k++) { const o = P.length / 3; if (k === G) { grass(0, H(0, 0), 0, 0); for (let i = 0; i < N; i++) I.push(last + i, o, last + ((i + 1) % N)); break; } for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2, e = edge(a) * (foot(a) - 0.028) * (1 - k / G), x = Math.cos(a) * e, z = Math.sin(a) * e; grass(x, H(x, z) + (k ? 0 : 0.015), z, k === 0 ? 0.05 : 0); } if (last !== null) band(last, o); last = o; }
   // the path from the pier to every door and up to the landmark
-  const door = (s) => V(s.x, 0, s.z + s.r * 1.02), line = []; spots.forEach((s, i) => { const p = spots[i - 1]; if (p && p.row !== s.row) { const e = p.dir * Math.min(R * 0.88, Math.max(p.dir * p.x + p.r, p.dir * s.x + s.r) + 0.24), a = p.z + p.r * 1.02, b = s.z + s.r * 1.02; line.push(V(e - p.dir * 0.12, 0, a - 0.06), V(e, 0, a * 0.6 + b * 0.4), V(e - p.dir * 0.12, 0, b + 0.06)); } line.push(door(s)); });
-  const end = spots[spots.length - 1]; if (end.z > slot.z + sr * 0.6) line.push(V(slot.x + Math.sign(end.x || 1) * Math.min(Math.abs(end.x), sr * 0.4), 0, slot.z + sr * 0.95)); if (line.length < 2) line.push(V(line[0].x + 0.5, 0, line[0].z));
-  const lay = (pts) => { const c2 = new T.CatmullRomCurve3(pts, false, "centripetal"); return c2.getSpacedPoints(Math.max(4, Math.ceil(c2.getLength() / 0.1))).filter((p) => Math.hypot(p.x, p.z) < R * 0.94); }, road = lay(line), near0 = road.filter((p) => p.z > spots[0].z).reduce((a, p) => (Math.abs(p.x) < Math.abs(a.x) - 0.01 ? p : a), road[0]), up = lay([V(0, 0, R * 0.935), V(near0.x * 0.35, 0, (R * 0.935 + near0.z) / 2), V(near0.x, 0, near0.z)]);
+  const door = (s) => V(s.x, 0, s.z + s.r * 1.02), line = []; way0.forEach((s, i) => { const p = way0[i - 1]; if (p && p.row !== s.row) { const e = p.dir * Math.min(R * 0.88, Math.max(p.dir * p.x + p.r, p.dir * s.x + s.r) + 0.24), a = p.z + p.r * 1.02, b = s.z + s.r * 1.02; line.push(V(e - p.dir * 0.12, 0, a - 0.06), V(e, 0, a * 0.6 + b * 0.4), V(e - p.dir * 0.12, 0, b + 0.06)); } line.push(door(s)); });
+  const end = way0[way0.length - 1]; if (end.z > slot.z + sr * 0.6) line.push(V(slot.x + Math.sign(end.x || 1) * Math.min(Math.abs(end.x), sr * 0.4), 0, slot.z + sr * 0.95)); if (line.length < 2) line.push(V(line[0].x + 0.5, 0, line[0].z));
+  const lay = (pts) => { const c2 = new T.CatmullRomCurve3(pts, false, "centripetal"); return c2.getSpacedPoints(Math.max(4, Math.ceil(c2.getLength() / 0.1))).filter((p) => Math.hypot(p.x, p.z) < R * 0.94); }, road = lay(line), near0 = road.filter((p) => p.z > way0[0].z).reduce((a, p) => (Math.abs(p.x) < Math.abs(a.x) - 0.01 ? p : a), road[0]), up = lay([V(0, 0, R * 0.935), V(near0.x * 0.35, 0, (R * 0.935 + near0.z) / 2), V(near0.x, 0, near0.z)]);
   // the pier's way first, then the long one, both a little above the grass
   for (const way of [road, up]) { const o = P.length / 3; way.forEach((p, i) => { const a = way[Math.max(0, i - 1)], b = way[Math.min(way.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l, w = 0.15 + Math.sin(i * 0.9) * 0.008; for (const k of [-1.3, -1, 0, 1, 1.3]) { const x = p.x + nx * w * k, z = p.z + nz * w * k, side = Math.abs(k) > 1.1; P.push(x, H(x, z) + (side ? 0.012 : way === up ? 0.05 : 0.045), z); const e = 0.1, n = V(H(x - e, z) - H(x + e, z), 2 * e, H(x, z - e) - H(x, z + e)).normalize(); NN.push(n.x, n.y, n.z); tint.set(side ? "#cdb27c" : "#efdcb0").offsetHSL(0, 0, Math.sin(i * 1.7) * 0.008); C.push(tint.r, tint.g, tint.b); } if (i) for (let k = 0; k < 4; k++) { const q = o + i * 5 + k, u = q - 5; I.push(u, u + 1, q, q, u + 1, q + 1); } }); }
   const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(NN, 3)); g.setAttribute("color", new T.Float32BufferAttribute(C, 3)); g.setIndex(I);
@@ -65,14 +68,14 @@ function island(c, seed) {
   return { c, R, H, spots, slot, y0, all, rise, waves: [f1, f2, shallow], update: made.update, top: y0 + 3.5 * ss, phase: r() * 6 };
 }
 
-// the order of the exams is a route over the water, the next one lies in front
+// the islands read like a page too: the next exam far left, then to the right, the last one near right, the lighthouse after it
 function arrange(list, cols) {
   const gap = 8.6, rowsN = Math.ceil((list.length + 1) / cols); let z = 0; const at = [];
-  for (let r = 0; r < rowsN; r++) { const row = []; for (let i = 0; i < cols; i++) { const k = r * cols + i; if (k <= list.length) row.push(k); } if (!row.length) continue; const big = Math.max(...row.map((k) => list[k]?.R || 2.2)); if (r) z -= big + gap; const flip = r % 2, wide = row.map((k) => (list[k]?.R || 2.2) * 2 + 3.6), sum = wide.reduce((a, b) => a + b, 0); let x = -sum / 2;
-    row.forEach((k, i) => { const w = wide[i], cx = x + w / 2; x += w; at[k] = [(flip ? -1 : 1) * cx + (r % 2 ? 1.2 : -0.6), z + (i % 2 ? -1.4 : 0.5)]; }); z -= big; }
+  for (let r = 0; r < rowsN; r++) { const row = []; for (let i = 0; i < cols; i++) { const k = r * cols + i; if (k <= list.length) row.push(k); } const big = Math.max(...row.map((k) => list[k]?.R || 2.2)); if (r) z += big + gap; const wide = row.map((k) => (list[k]?.R || 2.2) * 2 + 3.6), sum = wide.reduce((a, b) => a + b, 0); let x = -sum / 2;
+    row.forEach((k, i) => { const w = wide[i]; at[k] = [x + w / 2 + (r % 2 ? 1.2 : -0.6), z + (i % 2 ? -1.4 : 0.5)]; x += w; }); z += big; }
   return at;
 }
-const colsFor = (n, a) => (n < 6 ? (a > 0.8 ? 2 : 1) : a > 1.45 ? 4 : a > 0.72 ? 3 : 2);
+const colsFor = (n, a) => (n < 6 ? (a > 0.8 ? 2 : 1) : a > 1.25 ? 4 : a > 0.72 ? 3 : 2);
 
 function build(list) {
   W = { mat: lit(), glowing: new T.MeshBasicMaterial({ color: "#ffd98a" }), list, night: isNight() ? 1 : 0, isl: [], labels: [], cols: 0, t0: performance.now(), hover: null, party: null };
@@ -111,7 +114,7 @@ function build(list) {
 function place(cols) {
   if (W.cols === cols) return; W.cols = cols; const at = arrange(W.isl, cols), n = W.isl.length;
   W.isl.forEach((s, i) => { [s.x, s.z] = at[i]; s.all.position.set(s.x, 0, s.z); }); W.light.position.set(at[n][0], 0, at[n][1]);
-  const stops = W.isl.map((s) => V(s.x + 2.2, 0, s.z + s.R + 1.6)), pts = []; stops.forEach((p, i) => { pts.push(p); const q = stops[i + 1]; if (q && Math.floor(i / cols) !== Math.floor((i + 1) / cols)) { const a = W.isl[i], side = a.x > 0 ? 1 : -1; pts.push(V(a.x + side * (a.R + 1.9), 0, a.z + 0.5)); } });
+  const stops = W.isl.map((s) => V(s.x + 2.2, 0, s.z + s.R + 1.6)), pts = []; stops.forEach((p, i) => { pts.push(p); const q = stops[i + 1]; if (q && Math.floor(i / cols) !== Math.floor((i + 1) / cols)) { const a = W.isl[i], c = W.isl[i + 1], low = Math.max(...W.isl.filter((_, k) => Math.floor(k / cols) === Math.floor(i / cols)).map((s) => s.z + s.R)) + 3.4; pts.push(V(a.x, 0, low), V(c.x - c.R * 0.4, 0, low), V(c.x - c.R - 2, 0, c.z - c.R * 0.3)); } });
   W.stops = stops; W.path = pts.length > 1 ? new T.CatmullRomCurve3(pts, false, "catmullrom", 0.4) : null;
   let k = 0; if (W.path) { const L = W.path.getLength(), m = Math.min(260, Math.floor(L / 1.15)); for (let i = 0; i < m; i++) { const p = W.path.getPointAt(i / m); if (stops.some((s) => s.distanceTo(p) < 2)) continue; D.position.set(p.x, 0.03, p.z); D.scale.set(1, 0.6, 1); D.rotation.set(0, 0, 0); D.updateMatrix(); W.route.setMatrixAt(k++, D.matrix); } } W.route.count = k; W.route.instanceMatrix.needsUpdate = true;
   const xs = W.isl.flatMap((s) => [s.x - s.R, s.x + s.R]), zs = W.isl.flatMap((s) => [s.z - s.R, s.z + s.R]); W.mid = V((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2); W.span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) / 2 + 4;
@@ -217,12 +220,15 @@ function speed(now) { const d = now - (W.last || now); if (d <= 0 || d > 250) { 
 function measure() { const w = W.host.clientWidth, h = W.host.clientHeight; if (!w || !h || (w === W.w && h === W.h)) return false; W.w = w; W.h = h; W.r.setPixelRatio(Math.max(0.9, Math.min(devicePixelRatio || 1, w < 600 ? 2 : 1.75) * (W.q || 1))); W.r.setSize(w, h); W.cam.aspect = w / h; if (!W.opt.focus) place(colsFor(W.isl.length, w / h)); else if (!W.cols) place(colsFor(W.isl.length, 1)); return true; }
 
 // puts the town into a page. o: focus (a class), house (a topic), near (phone, one stop at a time), stop (where the ferry waits), party (topic that just got its light)
+// eleven names on a phone need short ones
+const SHORT = { tde: "Edebiyat", din: "Din", dte: "Design", lm: "Leader", calc: "Calc" };
 export function mount(host, list, o = {}) {
   // the islands changed (an exam is over, or the other classes arrived later): build the town again, so no light goes to a wrong house
   const same = list.map((c) => c.id + ":" + c.topics.map((t) => t.id + t.size).join()).join("|"); if (W && W.same !== same) { W.canvas.remove(); W.box.remove(); W.r.dispose(); W.r.forceContextLoss(); W = null; }
   if (!W) { build(list); W.same = same; } else list.forEach((c, i) => { W.list[i].sub = c.sub; c.topics.forEach((t, j) => (W.isl[i].c.topics[j].tone = t.tone)); });
-  W.opt = o; W.hover = null; W.hot = null; W.tip.hidden = true; W.isl.forEach((s, i) => { s.el.lastChild.textContent = list[i].sub || ""; s.el.classList.remove("hot"); }); host.append(W.canvas, W.box); const first = !W.host; W.host = host; W.seen = true; W.w = 0; if (o.party) { const h = find(o.party); if (h) { const now = h.t.tone; h.t.tone = o.from ?? ""; W.party = { i: W.house.indexOf(h), t: performance.now() + (calm.matches ? 0 : 1000), tone: now }; } }
+  W.opt = o; W.hover = null; W.hot = null; W.tip.hidden = true; W.isl.forEach((s, i) => { s.el.firstChild.textContent = (o.short && SHORT[s.c.id]) || s.c.name; s.el.lastChild.textContent = o.short ? "" : list[i].sub || ""; s.el.classList.remove("hot"); }); host.append(W.canvas, W.box); const first = !W.host; W.host = host; W.seen = true; W.w = 0; if (o.party) { const h = find(o.party); if (h) { const now = h.t.tone; h.t.tone = o.from ?? ""; W.party = { i: W.house.indexOf(h), t: performance.now() + (calm.matches ? 0 : 1000), tone: now }; } }
   if (first) W.sail = performance.now() + 300; measure(); paint(); houses(true); fly(goal(o), first); W.warm = 20; W.last = 0;
   const ro = new ResizeObserver(() => { if (W.host === host && measure()) { fly(goal(W.opt), true); W.warm = 10; } }); ro.observe(host); const io = new IntersectionObserver((l) => { if (W.host === host) W.seen = l[0].isIntersecting; }); io.observe(host);
   return () => { ro.disconnect(); io.disconnect(); };
 }
+export const peek = () => W; // for the tests

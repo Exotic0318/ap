@@ -22,9 +22,14 @@ const long = (sub, back) => startRun(longSet(sub), { title: `${NAMES[sub]}, writ
 const day1 = (e) => new Date(e.date + "T12:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 // every unit of the AP course, also the ones the class has not started
 const COURSE = { macro: ["Basic economic concepts", "Indicators and the business cycle", "National income and price", "Financial sector", "Stabilization policies in the long run", "Open economy"], psych: ["Research methods", "Biological bases of behavior", "Cognition", "Development and learning", "Social psychology and personality", "Mental and physical health"] };
+// the topics button always opens the whole map, an island opens its class (Ali, 2027-01-01)
+function map() {
+  page(`<main id="map"><h1 class="vh">${T("Learn", "Konular")}</h1><div class="stage" aria-hidden="true"></div><div class="mpl" role="group" aria-label="${T("Classes", "Dersler")}">${classes().map((c) => `<a href="${c.href}" data-s="${c.id}" data-stop="${c.id}">${esc(c.name)}</a>`).join("")}</div></main>`, { menu: "Learn", kind: "sea" });
+  link(); stage($(".stage"), { short: innerWidth < 900 && classes().length > 3 });
+}
 export function learn(sub) {
-  if (!sub && kv.lastClass && ext.classes && kv.lastClass !== location.hash && /^#\/ders\//.test(kv.lastClass)) return go(kv.lastClass);
-  sub ||= kv.learn || "calc"; if (!NAMES[sub]) sub = "calc"; if (kv.learn !== sub) set("learn", sub); if (kv.lastClass !== "#/learn/" + sub) set("lastClass", "#/learn/" + sub);
+  if (!sub) return map();
+  if (!NAMES[sub]) return go("#/learn");
   const l = ofSubject(sub), bad = wrongIds(sub).length, me = classes().find((c) => c.id === sub), e = me.exam, sh = extra.sheet[sub];
   const more = { calc: `<a href="#/formulas">${icon("sigma")}Formulas</a>`, macro: `<a href="#/read/macro">${icon("book-open")}Read it all</a><a href="#/lab">${icon("flask-conical")}Graph lab</a><button id="ev">${icon("move")}Which curve moves</button>`, psych: "" }[sub], cards = deck(sub).length;
   const uname = (u) => (sub === "calc" ? core.units[u] : COURSE[sub][u - (sub === "macro" ? 1 : 0)]), us = sub === "calc" ? Object.keys(core.units).map(Number) : COURSE[sub].map((_, i) => i + (sub === "macro" ? 1 : 0));
@@ -60,13 +65,15 @@ export function topic(id) {
 }
 
 // ---------- lesson ----------
+// the Turkish word stays hidden until it is asked for (Ali, 2027-01-01)
+document.addEventListener("click", (e) => { const b = e.target.closest(".trb"); if (!b) return; const m = b.nextElementSibling; m.hidden = !m.hidden; b.setAttribute("aria-expanded", !m.hidden); });
 // "<b>One</b>: text. <b>Two</b>: text." reads better with every part on its own line
 const parted = (d, c) => { if (typeof d !== "string") return `<p>${text(d, c)}</p>`; const cut = d.split(/(?=<b>[^<]{3,40}<\/b>(?: \([^)]*\))?:)/); if (cut.length < 3) return `<p>${text(d, c)}</p>`;
   const lead = cut[0].startsWith("<b>") ? "" : cut.shift(); let tail = ""; const last = cut.pop(), m = last.match(/^(.*?:.*?\.)( [A-Z][^]*)$/); if (m && cut.length > 1) { cut.push(m[1]); tail = m[2].trim(); } else cut.push(last);
   return (lead.trim() ? `<p>${text(lead.trim(), c)}</p>` : "") + `<div class="sub">${cut.map((x) => `<p>${text(x.trim(), c)}</p>`).join("")}</div>` + (tail ? `<p>${text(tail, c)}</p>` : ""); };
 const block = (b, i, c) => { let h = b.h ? `<h2>${text(b.h, c)}</h2>` : "";
   if (b.p) h += c ? paras(b.p, c) : [].concat(b.p).map((x) => parted(x, c)).join(""); if (b.list && b.list.length) h += `<ul>${b.list.map((x) => `<li>${text(x, c)}</li>`).join("")}</ul>`;
-  if (b.term) h += `<h3>${text(b.term, c)}${b.tr ? ` <em lang="tr">${esc(b.tr)}</em>` : ""}</h3>${parted(b.def, c)}`;
+  if (b.term) h += `<h3>${text(b.term, c)}${b.tr ? ` <button class="trb" aria-expanded="false" aria-label="In Turkish" title="In Turkish">${icon("languages")}</button><em lang="tr" hidden>${esc(b.tr)}</em>` : ""}</h3>${parted(b.def, c)}`;
   if (b.rule) h += `<h3>${text(b.rule, c)}</h3>${mathLines(b.math)}${b.note ? `<p>${text(b.note, c)}</p>` : ""}`; else if (b.math) h += mathLines(b.math);
   if (b.note && !b.rule) h += `<p class="m">${text(b.note, c)}</p>`; if (b.quote) h += [].concat(b.quote).map((x) => `<p class="quote">${text(x, c)}</p>`).join("");
   if (b.watch) h += `<h3>${icon("lightbulb")}Watch out</h3><p>${text(b.watch, c)}</p>`;

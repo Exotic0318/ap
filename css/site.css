@@ -216,3 +216,12 @@ body.sea{background:var(--sea)}html:has(body.sea){background:var(--sea)}@media(m
 .hst .keep{display:flex;flex-wrap:wrap;gap:12px;margin:0}
 @media(min-width:1000px){.two{grid-template-columns:7fr 5fr;align-items:start}}
 @media(max-width:699px){.hst dl{gap:28px}.hst dd{font-size:30px}.pn{padding:16px}.twr{grid-template-columns:repeat(7,1fr);gap:8px;min-height:140px}.twr li:nth-child(-n+7){display:none}.cr>*{grid-template-columns:minmax(0,1fr) 92px 48px}.cr .dots{grid-row:2;grid-column:1/-1;justify-content:flex-start;max-width:none}}
+
+/* the map: every island at once, the names stand on the islands. Phones get the names as links too */
+#map .stage{position:fixed;inset:0}#map .mpl{display:flex;flex-wrap:wrap;gap:8px}.mpl a{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px;background:color-mix(in srgb,var(--pan) 88%,transparent);color:var(--me);font-weight:600;text-decoration:none}
+@media(min-width:900px){body:not(.flat) .mpl{position:absolute;left:max(32px,var(--x));right:32px;bottom:24px;opacity:0;pointer-events:none}body:not(.flat) .mpl:focus-within{opacity:1;pointer-events:auto}#map .stage{top:calc(64px + var(--t))}.flat #map{padding:calc(96px + var(--t)) max(32px,var(--x)) 48px}}
+@media(max-width:899px){#map{display:flex;flex-direction:column;min-height:100dvh}#map .stage{position:relative;inset:auto;flex:1 1 auto;min-height:56dvh}#map .mpl{padding:8px var(--x) calc(96px + var(--b))}.flat #map{padding-top:calc(72px + var(--t))}:root.in #map .mpl{padding-bottom:16px}:root.in #map .stage{margin-top:calc(52px + var(--t))}}
+.flat #map .stage{display:none}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#map .stage{mask:none!important;-webkit-mask:none!important}
+.trb{display:inline-grid;place-items:center;width:44px;height:44px;margin:-12px 0 -12px -4px;padding:0;border:0;background:none;color:var(--mut);opacity:.75;cursor:pointer;vertical-align:middle}.trb .ic{width:18px;height:18px}.trb:hover,.trb[aria-expanded=true]{color:inherit;opacity:1}h3 em[hidden]{display:none}
