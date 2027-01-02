@@ -68,11 +68,22 @@ function draw() {
   let tick = 0; if (mock) tick = setInterval(() => { if (document.hidden) return; run.left--; const el = $("#time"); if (el) el.textContent = mins(Math.max(0, run.left)); if (run.left % 5 === 0) save(); if (run.left <= 0) { clearInterval(tick); finishMock(); } }, 1000);
 }
 
+// Every choice has a small x on its right: it crosses the choice out, a second tap brings it back. a.out holds the crossed ones.
+// A tap on the picked choice takes the pick back. okul.js uses the same two functions.
+const SAY = (tr) => (tr ? ["şıkkını ele", "şıkkını geri getir"] : ["Cross out", "Bring back"]);
+export const row = (btn, k, lt, a, shown, tr) => { if (shown) return btn; const off = a.out?.includes(k), w = SAY(tr)[off ? 1 : 0], say = tr ? `${lt} ${w}` : `${w} ${lt}`; return `<div class="ow${off ? " off" : ""}">${btn}<button class="xo" data-x="${k}" data-l="${lt}" aria-pressed="${!!off}" aria-label="${say}" title="${say}">${icon(off ? "rotate-ccw" : "x")}</button></div>`; };
+export function picks(root, a, changed, tr) {
+  const paint = () => { root.querySelectorAll(".ow").forEach((w) => { const o = w.querySelector(".o"), x = w.querySelector(".xo"), k = +o.dataset.k, off = !!a.out?.includes(k), t = SAY(tr)[off ? 1 : 0], say = tr ? `${x.dataset.l} ${t}` : `${t} ${x.dataset.l}`;
+    o.classList.toggle("pick", k === a.pick); o.setAttribute("aria-pressed", k === a.pick); w.classList.toggle("off", off); x.setAttribute("aria-pressed", off); x.setAttribute("aria-label", say); x.title = say; x.innerHTML = icon(off ? "rotate-ccw" : "x"); }); };
+  paint();
+  root.querySelectorAll(".ow .o").forEach((b) => (b.onclick = () => { if (a.ok !== null) return; const k = +b.dataset.k; if (a.out?.includes(k)) a.out = a.out.filter((z) => z !== k); a.pick = a.pick === k ? null : k; paint(); changed(); }));
+  root.querySelectorAll(".ow .xo").forEach((b) => (b.onclick = () => { if (a.ok !== null) return; const k = +b.dataset.x, l = a.out || []; a.out = l.includes(k) ? l.filter((z) => z !== k) : [...l, k]; if (a.pick === k) a.pick = null; paint(); changed(); }));
+}
 function opts(q, a, mock) {
   const c = calcQ(q), shown = a.ok !== null || run.done;
   return a.ord.map((k, i) => { const o = q.choices[k], cls = shown ? (o.ok ? "ok" : a.pick === k ? "no" : "") : a.pick === k ? "pick" : "";
     const why = shown && o.why && (o.ok || a.pick === k || open);
-    return `<button class="o ch ${cls}" data-k="${k}"${shown ? " disabled" : ""}><b>${shown && o.ok ? icon("check") : shown && a.pick === k ? icon("x") : LT[i]}</b><span>${text(o.text, c)}${graph(o.graph, true)}${why ? `<em>${text(o.why, c)}</em>` : ""}</span></button>`; }).join("")
+    return row(`<button class="o ch ${cls}" data-k="${k}"${shown ? " disabled" : ""}><b>${shown && o.ok ? icon("check") : shown && a.pick === k ? icon("x") : LT[i]}</b><span>${text(o.text, c)}${graph(o.graph, true)}${why ? `<em>${text(o.why, c)}</em>` : ""}</span></button>`, k, LT[i], a, shown); }).join("")
     + (shown && !mock ? `<div class="aft">${a.ok || a.pick === null ? "" : `<div class="mis" role="group" aria-label="What went wrong"><span class="m s">What went wrong?</span>${MIST.map((m, i) => `<button class="chip${a.mis === i ? " on" : ""}" data-m="${i}">${m}</button>`).join("")}</div>`}
       <div class="lk">${q.choices.filter((o) => o.why).length > 2 && !open ? `<button class="tb" id="all">${icon("eye")}Every reason</button>` : ""}${q.solution && calcQ(q) ? `<button class="tb" id="sol">${icon("pen-line")}Full solution</button>` : ""}${lessonsOf(q.topic).length ? `<button class="tb" id="les">${icon("book-open")}Lesson</button>` : ""}</div><div id="solb"></div></div>` : "");
 }
@@ -89,7 +100,7 @@ function foot(q, a, mock) {
   bind(q, a, mock);
 }
 function bind(q, a, mock) {
-  $$(".o", app).forEach((b) => (b.onclick = () => { if (a.ok !== null) return; const k = +b.dataset.k; a.pick = mock && a.pick === k ? null : k; save(); $$(".o", app).forEach((z) => z.classList.toggle("pick", +z.dataset.k === a.pick)); $$("#su").forEach((z) => (z.disabled = a.pick === null)); if (mock) $("#nx")?.classList.toggle("on", a.pick !== null); }));
+  picks(app, a, () => { save(); $$("#su").forEach((z) => (z.disabled = a.pick === null)); if (mock) $("#nx")?.classList.toggle("on", a.pick !== null); });
   on(".chip", (b) => { a.mis = +b.dataset.m; save(); add({ kind: "mistake", ref: a.ev, item: q.id, mistake: a.mis }); $$(".chip").forEach((z) => z.classList.toggle("on", z === b)); });
   on("#all", () => { open = true; redo(q, a, mock); });
   on("#sol", (b) => { $("#solb").innerHTML = `<div class="sol">${lines(q.solution, true)}</div>`; fit(app); b.remove(); });
@@ -118,7 +129,7 @@ function keys(e) {
   const a = run.qs[run.i], i = "abcde".indexOf(e.key.toLowerCase());
   if (e.key === "ArrowLeft") return move(-1);
   if (e.key === "ArrowRight") return move(1);
-  if (i >= 0 && a.ord && i < a.ord.length && a.ok === null) { $$(".o", app)[i].click(); return; }
+  if (i >= 0 && a.ord && i < a.ord.length && a.ok === null) { $$(e.shiftKey ? ".xo" : ".o", app)[i].click(); return; }
   if (e.key === "Enter" && !(e.target.tagName === "BUTTON" && !e.target.classList.contains("o"))) { e.preventDefault(); const b = a.ok === null && !run.done && run.mode !== "mock" ? $("#su") || $("#ck") || $("#nx") : $("#nx"); if (b && !b.disabled) b.click(); }
 }
 

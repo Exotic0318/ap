@@ -72,9 +72,11 @@ export function today() {
   return spread(list);
 }
 // Very hard questions from every unit the class has reached. All classes together: 2 from each unit. One class: 20.
+// A class with an exam ahead gets only topics of that exam, so taught units that are not in it stay out.
+export const nextIds = (subject) => core.events.filter((x) => x.subject === subject && x.date && daysTo(x.date) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0]?.ids;
 export function hardMix(subject) {
-  const units = new Map();
-  for (const t of shuffle([...topics.values()])) { if (!reached(t) || (subject && t.subject !== subject)) continue; const l = freshest((byTopic.get(t.id) || []).filter((q) => q.type === "mcq" && q.level === 3)), k = t.subject + t.unit; if (l.length) units.set(k, [...(units.get(k) || []), l]); }
+  const units = new Map(), ids = subject && nextIds(subject);
+  for (const t of shuffle([...topics.values()])) { if (!reached(t) || (subject && t.subject !== subject) || (ids && !ids.includes(t.id))) continue; const l = freshest((byTopic.get(t.id) || []).filter((q) => q.type === "mcq" && q.level === 3)), k = t.subject + t.unit; if (l.length) units.set(k, [...(units.get(k) || []), l]); }
   const old = (q) => (last.has(q.id) ? (last.get(q.id).ok ? 2 : 1) : 0);
   // inside a unit the topics take turns, questions you have not seen come first
   const lists = shuffle([...units.values()].map((ts) => { const o = []; for (let i = 0; ts.some((l) => l[i]); i++) for (const l of ts) if (l[i]) o.push(l[i]); return o.sort((a, b) => old(a) - old(b)); }));

@@ -1,4 +1,5 @@
 // What the 3D town shows: every class with its exam and its topics, the next exam first. Also puts the town into a page.
+import { icon } from "./icons.js";
 import { core, ext, NAMES, topics, housesOf, partsOf, reached } from "./content.js";
 import { joined, recent, nextTest, daysTo } from "./stats.js";
 import { T, onLeave } from "./ui.js";
@@ -28,8 +29,8 @@ export function link() {
   document.querySelectorAll("[data-stop]").forEach((a) => { a.addEventListener("pointerenter", () => mod?.hot(a.dataset.stop)); a.addEventListener("pointerleave", () => mod?.hot(null)); });
   document.querySelectorAll("a.tp").forEach((a) => { const id = a.dataset.h || a.hash.split("/").pop(); a.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && mod?.lift(id)); a.addEventListener("pointerleave", () => mod?.lift(null)); });
 }
-// the names of all classes on top of a class page: AP and the others, one group at a time
+// the names of all classes on top of a class page, one list in the order of the exams (Ali, 2027-01-02: no AP and other classes here)
+const SHORT = { tde: "Edebiyat", din: "Din", dte: "Design" };
 export function switcher(s) {
-  const l = classes(), me = l.find((c) => c.id === s), side = (ap) => l.filter((c) => !!c.ap === !!ap), names = side(me.ap).map((c) => `<a href="${c.href}" data-s="${c.id}"${c.id === s ? ' aria-current="true"' : ""}>${c.name}</a>`).join("");
-  return `${ext.classes ? `<div class="sw" role="group" aria-label="AP ya da diğer dersler"><a href="${me.ap ? me.href : side(1)[0].href}"${me.ap ? ' aria-current="true"' : ""}>AP</a><a href="${me.ap ? side(0)[0].href : me.href}"${me.ap ? "" : ' aria-current="true"'}>Diğer dersler</a></div>` : ""}<div class="oks" role="group" aria-label="${T("Classes", "Dersler")}">${names}</div>`;
+  return `<div class="oks" role="group" aria-label="${T("Classes", "Dersler")}"><a class="up" href="#/learn" aria-label="${T("All classes", "Bütün dersler")}">${icon("arrow-left")}</a>${classes().map((c) => `<a href="${c.href}" data-s="${c.id}"${c.id === s ? ' aria-current="true"' : ""}>${SHORT[c.id] || c.name}</a>`).join("")}</div>`;
 }

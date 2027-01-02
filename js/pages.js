@@ -1,7 +1,7 @@
 // Learn, lessons, cards, formulas, the graph lab, mock setup and history.
 import { kv, set, events, add, backup, merge } from "./store.js";
 import { core, extra, topics, items, byTopic, lessons, NAMES, LABEL, ext, ofSubject, reached, lessonsOf, housesOf, houseOf, partsOf } from "./content.js";
-import { skills, joined, recent, freshest, shuffle, wrongIds, streak, day, daysTo, hardMix, longSet, plan as planDays } from "./stats.js";
+import { skills, joined, recent, freshest, shuffle, wrongIds, streak, day, daysTo, hardMix, nextIds, longSet, plan as planDays } from "./stats.js";
 import { text, paras, lines, fig, graph, mathLines, adas, esc, table } from "./draw.js";
 import { page, on, onLeave, $, $$, app, go, mins, toast, dateText, T, loc } from "./ui.js";
 import { startRun, saved, resume } from "./quiz.js";
@@ -34,9 +34,9 @@ export function learn(sub) {
   const l = ofSubject(sub), bad = wrongIds(sub).length, me = classes().find((c) => c.id === sub), e = me.exam, sh = extra.sheet[sub];
   const more = { calc: `<a href="#/formulas">${icon("sigma")}Formulas</a>`, macro: `<a href="#/read/macro">${icon("book-open")}Read it all</a><a href="#/lab">${icon("flask-conical")}Graph lab</a><button id="ev">${icon("move")}Which curve moves</button>`, psych: "" }[sub], cards = deck(sub).length;
   const uname = (u) => (sub === "calc" ? core.units[u] : COURSE[sub][u - (sub === "macro" ? 1 : 0)]), us = sub === "calc" ? Object.keys(core.units).map(Number) : COURSE[sub].map((_, i) => i + (sub === "macro" ? 1 : 0));
-  // how far the class is: the last reached topic in the order of the class
-  const no = (t) => parseFloat(t.no), here = l.filter(reached).sort((a, b) => no(b) - no(a))[0], full = (u) => { const ts = l.filter((t) => t.unit === u), n = ts.filter(reached).length; return !n ? "n" : n === ts.length && u !== here.unit ? "d" : "p"; };
-  const strip = `<section class="unit uns"><h2>Units<small>Class is at ${sub === "calc" ? "note " : ""}${esc(here.no)}</small></h2><div>${us.map((u) => `<button class="${full(u)}" data-u="${u}" aria-label="Unit ${u}, ${esc(uname(u))}, ${{ d: "taught", p: "started", n: "not taught yet" }[full(u)]}">${u}</button>`).join("")}</div></section>`;
+  // the unit strip says two things only: full colour is in the next exam, a coloured frame was taught but is not in it, pale is not taught yet (Ali, 2027-01-02)
+  const no = (t) => parseFloat(t.no), here = l.filter(reached).sort((a, b) => no(b) - no(a))[0], ask = new Set(e?.ids || e?.topics || []), full = (u) => { const ts = l.filter((t) => t.unit === u); return ts.some((t) => ask.has(t.id)) ? "d" : ts.some(reached) ? "p" : "n"; }, say = { d: "In this exam", p: "Taught, not in this exam", n: "Not taught yet" };
+  const strip = `<section class="unit uns"><h2>Units<small>Class is at ${sub === "calc" ? "note " : ""}${esc(here.no)}</small></h2><div>${us.map((u) => `<button class="${full(u)}" data-u="${u}" aria-label="Unit ${u}, ${esc(uname(u))}, ${say[full(u)]}">${u}</button>`).join("")}</div><p>${["d", "p", "n"].filter((k) => us.some((u) => full(u) === k)).map((k) => `<span><i class="${k}"></i>${say[k]}</span>`).join("")}</p></section>`;
   const row = (t) => { const m = joined(partsOf(t)), k = tone(m); return `<a class="tp${got(t) ? "" : " off"}" href="#/topic/${t.id}"><i class="lamp ${k}" role="img" aria-label="${{ y: "Strong", h: "Learning", x: "Weak" }[k] || "Not started"}"></i><b>${esc(t.no)}</b><span>${esc(t.title)}</span>${t.ids.includes(here.id) ? `<strong class="at">Class is here</strong>` : ""}<em>${pct(m)}</em></a>`; }, got = (h) => h.ids.some((i) => reached(topics.get(i))), hl = housesOf(sub);
   const group = (ts) => [...new Set(ts.map((t) => t.unit))].map((u) => `<h3 data-h="${u}">${u ? `Unit ${u}. ` : ""}${esc(uname(u))}</h3><div class="list">${ts.filter((t) => t.unit === u).map(row).join("")}</div>`).join("");
   const asked = (h) => h.ids.some((i) => inExam(topics.get(i))), on1 = hl.filter(got), mine = on1.filter(asked), out = on1.filter((t) => !asked(t)), later = hl.filter((t) => !got(t)), part = (h, ts, empty = []) => (ts.length || empty.length ? `<section class="unit"><h2>${h}</h2>${group(ts)}${empty.map((u) => `<h3 class="off" data-h="${u}">Unit ${u}. ${esc(uname(u))}</h3>`).join("")}</section>` : "");
@@ -113,7 +113,8 @@ export function read(sub) {
 }
 
 // ---------- term cards ----------
-const deck = (s) => [...lessons.filter((l) => topics.get(l.topic)?.subject === s).flatMap((l) => l.blocks.filter((b) => b.term).map((b) => ({ ...b, topic: l.topic }))), ...(s === "macro" ? extra.words.map(([term, tr]) => ({ term, tr })) : [])].filter((x, i, l) => l.findIndex((y) => y.term.toLowerCase() === x.term.toLowerCase()) === i);
+// cards of the next exam come first
+const deck = (s) => { const ids = nextIds(s) || []; return [...lessons.filter((l) => topics.get(l.topic)?.subject === s).flatMap((l) => l.blocks.filter((b) => b.term).map((b) => ({ ...b, topic: l.topic }))), ...(s === "macro" ? extra.words.map(([term, tr]) => ({ term, tr })) : [])].filter((x, i, l) => l.findIndex((y) => y.term.toLowerCase() === x.term.toLowerCase()) === i).sort((a, b) => ids.includes(b.topic) - ids.includes(a.topic)); };
 export function cards(sub) {
   const all = deck(sub), c = sub === "calc", key = "cards-" + sub; if (!all.length) return go("#/learn");
   let st = kv[key] || { i: 0, know: {} }, only = false, shown = false;
