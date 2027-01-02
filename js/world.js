@@ -1,6 +1,6 @@
 // The 3D harbor town: one island for every class, one house for every topic. It is the menu and the map of what you know.
 // The picture is made once and moves from page to page, only the camera flies. The water is the page itself.
-import { T, Kit, box, cyl, ball, lit, puffs, rand, ease, calm, isNight, isDusk } from "./kit.js";
+import { T, Kit, box, cyl, ball, lit, puffs, rand, ease, calm, isNight, isDusk, shadows } from "./kit.js";
 import { SLOT, MOVE, ROOF, GREEN, ferry, lighthouse } from "./landmarks.js";
 import { loadModels, geo, parts, meta } from "./models3d.js";
 import { ROOM, HALF, TALL, loaded, loadProps, make, live } from "./props.js";
@@ -92,7 +92,7 @@ const colsFor = (n, a) => (n < 6 ? (a > 0.8 ? 2 : 1) : a > 1.25 ? 4 : a > 0.72 ?
 function build(list) {
   W = { mat: snowy(lit()), clean: lit(), glowing: new T.MeshBasicMaterial({ color: "#ffd98a" }), list, night: isNight() ? 1 : 0, isl: [], labels: [], cols: 0, t0: performance.now(), hover: null, party: null };
   const canvas = document.createElement("canvas"); canvas.setAttribute("aria-hidden", "true");
-  W.r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" }); W.r.setClearColor(0, 0); W.r.shadowMap.enabled = true; W.r.shadowMap.type = T.PCFShadowMap; W.r.shadowMap.autoUpdate = false;
+  W.r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" }); W.r.setClearColor(0, 0); W.r.shadowMap.enabled = true; W.r.shadowMap.type = shadows(); W.r.shadowMap.autoUpdate = false;
   W.canvas = canvas; W.scene = new T.Scene(); W.cam = new T.PerspectiveCamera(26, 1, 1, 400); W.view = null;
   W.hemi = new T.HemisphereLight("#ffffff", "#b6d3bf", 1.9); W.sun = new T.DirectionalLight("#fff1d6", 2.3); W.sun.castShadow = true; W.sun.shadow.mapSize.set(2048, 2048); W.sun.shadow.bias = -0.0006; W.sun.shadow.normalBias = 0.05; W.scene.add(W.hemi, W.sun, W.sun.target);
   W.isl = list.map((c, i) => island(c, i * 7 + 3 + c.id.length)); W.isl.forEach((s) => W.scene.add(s.all));

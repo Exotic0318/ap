@@ -33,3 +33,12 @@ export function puffs(n, color, size = 0.22) {
   return { mesh: m, update(t, at, drift = [0.5, 0], rise = 1.9) { for (let i = 0; i < n; i++) { const k = (t * 0.22 + i / n) % 1; o.position.set(at[0] + k * k * drift[0] * 2 + Math.sin(i * 9 + k * 5) * 0.08, at[1] + k * rise, at[2] + k * k * drift[1] * 2); o.scale.setScalar(Math.sin(Math.min(1, k * 1.15) * Math.PI) * (0.6 + k) + 0.001); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } m.instanceMatrix.needsUpdate = true; } };
 }
 export const canGL = (() => { let v = null; return () => { if (v === null) { try { const c = document.createElement("canvas"); const g = c.getContext("webgl2"); v = !!g; g?.getExtension("WEBGL_lose_context")?.loseContext(); } catch { v = false; } } return v; }; })();
+// Some devices (the iPhone simulator for one) answer every soft shadow question with "dark", then the whole island lies in shade. One pixel tells it, those devices get the simple shadow
+let soft; export function shadows() {
+  if (soft !== undefined) return soft ? T.PCFShadowMap : T.BasicShadowMap; soft = true;
+  try { const c = document.createElement("canvas"); c.width = c.height = 1; const g = c.getContext("webgl2"); if (!g) return T.PCFShadowMap; const p = g.createProgram(), add = (k, t) => { const x = g.createShader(k); g.shaderSource(x, "#version 300 es\nprecision highp float;precision highp sampler2DShadow;" + t); g.compileShader(x); g.attachShader(p, x); };
+    add(g.VERTEX_SHADER, "void main(){gl_Position=vec4(0.,0.,0.,1.);gl_PointSize=4.;}"); add(g.FRAGMENT_SHADER, "uniform sampler2DShadow s;out vec4 o;void main(){o=vec4(texture(s,vec3(.5,.5,.5)),0.,0.,1.);}"); g.linkProgram(p); g.useProgram(p);
+    g.bindTexture(g.TEXTURE_2D, g.createTexture()); g.texImage2D(g.TEXTURE_2D, 0, g.DEPTH_COMPONENT32F, 1, 1, 0, g.DEPTH_COMPONENT, g.FLOAT, new Float32Array([1])); for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_COMPARE_MODE, g.COMPARE_REF_TO_TEXTURE], [g.TEXTURE_COMPARE_FUNC, g.LEQUAL]]) g.texParameteri(g.TEXTURE_2D, k, v);
+    g.drawArrays(g.POINTS, 0, 1); const o = new Uint8Array(4); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, o); soft = !(o[3] === 255 && o[0] < 128); g.getExtension("WEBGL_lose_context")?.loseContext(); } catch { /* keep the soft one */ }
+  return soft ? T.PCFShadowMap : T.BasicShadowMap;
+}

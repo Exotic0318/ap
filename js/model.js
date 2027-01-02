@@ -1,6 +1,6 @@
 // A small 3D model inside a lesson: drag to turn it, move the slider or press a choice and see what changes.
 // One file for each model in js/models, loaded only when it comes near the screen. Contract in docs/MODELS.md.
-import { T, calm, isNight, isDusk, canGL } from "./kit.js";
+import { T, calm, isNight, isDusk, canGL, shadows } from "./kit.js";
 import { onLeave } from "./ui.js";
 import { text, esc } from "./draw.js";
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), vec = (p) => (p.isVector3 ? p : V(...p));
@@ -18,7 +18,7 @@ function run(f, m) {
   const v = Object.fromEntries((m.controls || []).map((c) => [c.id, c.value]));
   f.innerHTML = `<div class="mv"><canvas role="img" aria-label="${esc(m.alt)}"></canvas><div class="ml" aria-hidden="true"></div></div><div class="mc"><h2>${text(m.title)}</h2><p class="ms" role="status"></p>${(m.controls || []).map((c) => c.options ? `<div class="mp" role="group" aria-label="${esc(c.label)}">${c.options.map(([k, n]) => `<button type="button" data-c="${c.id}" data-v="${esc(k)}">${esc(n)}</button>`).join("")}</div>` : `<label class="mr"><span>${esc(c.label)}<b data-o="${c.id}"></b></span><input type="range" data-c="${c.id}" min="${c.min}" max="${c.max}" step="${c.step || "any"}" value="${c.value}"></label>`).join("")}</div>`;
   const box = f.querySelector(".mv"), canvas = f.querySelector("canvas"), tags = f.querySelector(".ml"), say = f.querySelector(".ms"), scene = new T.Scene(), cam = new T.PerspectiveCamera(32, 1, 0.1, 200);
-  const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" }); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap;
+  const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" }); r.shadowMap.enabled = true; r.shadowMap.type = shadows();
   const hemi = new T.HemisphereLight("#ffffff", "#b9c9a8", 1.9), sun = new T.DirectionalLight("#fff3da", 2.3), R = m.view.size || 6; sun.position.set(-R * 0.8, R * 1.7, R); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias = 0.03; Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 0.1, far: R * 5 }); scene.add(hemi, sun, sun.target);
   const live = m.build({ T, scene, night: isNight(), calm: calm.matches }), at = vec(m.view.at || [0, 1, 0]); sun.target.position.copy(at);
   const view = { yaw: m.view.yaw ?? 0.5, pitch: m.view.pitch ?? 0.35 }, home = view.yaw, els = (live.labels || []).map((l) => { const e = document.createElement("span"); e.textContent = typeof l.text === "string" ? l.text : ""; if (l.cls) e.className = l.cls; tags.append(e); return e; });
