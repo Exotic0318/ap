@@ -27,7 +27,8 @@ const typedHit = (v, want) => { const r = checkAnswer(v, want); return r.ok || (
 const save = () => set(slot, run);
 // a saved round is only good while all its questions still exist
 export const saved = (s) => { const r = kv[s]; return r && !r.done && r.qs.every((x) => items.has(x.id)) ? r : null; };
-export function resume(s) { run = kv[s]; slot = s; if (!run || !run.qs.every((x) => items.has(x.id))) return go("#/"); run.done && !run.look ? result() : draw(); }
+// when the questions of a saved round are gone, the round is dropped
+export function resume(s) { const r = kv[s]; if (!r || !r.qs.every((x) => items.has(x.id))) { set(s, null); return go(s === "mock" ? "#/mock" : "#/"); } run = r; slot = s; run.done && !run.look ? result() : draw(); }
 export const stop = (s) => set(s, null);
 
 const answered = (a) => a.ok !== null || (run.mode === "mock" && a.pick !== null);
@@ -49,7 +50,7 @@ const clock = () => { const n = Date.now(), s = Math.min(300, (n - t0) / 1000); 
 
 function draw() {
   const a = run.qs[run.i], q = items.get(a.id), c = calcQ(q), mock = run.mode === "mock" && !run.done, shown = a.ok !== null || run.done, frq = q.type === "frq";
-  open = false; pend = null; t0 = Date.now();
+  const mine = run, at = slot; open = false; pend = null; t0 = Date.now();       // back and forward can go straight from a practice round to a mock
   const n = run.qs.length, doneN = run.qs.filter(answered).length;
   const left = `<div class="qs"><div class="qc"><div class="tag" data-s="${subj(q)}">${NAMES[subj(q)]} <span>${esc(topics.get(q.topic).title)}</span></div>
     ${q.title ? `<h2>${esc(q.title)}</h2>` : ""}<div class="stem">${paras(q.stem, c)}</div>${fig(q.fig)}${graph(q.graph)}${c ? `<p class="m s">${q.calc ? "Calculator question" : "No calculator on the exam"}</p>` : ""}${shown && q.after ? fig(q.after) : ""}</div><div id="padh"></div></div>`;
@@ -63,7 +64,7 @@ function draw() {
   tools(subj(q), run.id + run.i);
   on("#x", () => { if (run.done) return result(); clock(); save(); go(run.back); });
   on("#grid", grid);
-  onLeave(() => { padGone(); setTimeout(() => { if (!document.body.className.includes("quiz")) closeCalc(); }, 0); removeEventListener("keydown", keys); clearInterval(tick); clock(); save(); });
+  onLeave(() => { padGone(); setTimeout(() => { if (!document.body.className.includes("quiz")) closeCalc(); }, 0); removeEventListener("keydown", keys); clearInterval(tick); if (run === mine) clock(); if (kv[at] === mine) set(at, mine); });
   addEventListener("keydown", keys);
   let tick = 0; if (mock) tick = setInterval(() => { if (document.hidden) return; run.left--; const el = $("#time"); if (el) el.textContent = mins(Math.max(0, run.left)); if (run.left % 5 === 0) save(); if (run.left <= 0) { clearInterval(tick); finishMock(); } }, 1000);
 }
@@ -129,14 +130,14 @@ function keys(e) {
   const a = run.qs[run.i], i = "abcde".indexOf(e.key.toLowerCase());
   if (e.key === "ArrowLeft") return move(-1);
   if (e.key === "ArrowRight") return move(1);
-  if (i >= 0 && a.ord && i < a.ord.length && a.ok === null) { $$(e.shiftKey ? ".xo" : ".o", app)[i].click(); return; }
-  if (e.key === "Enter" && !(e.target.tagName === "BUTTON" && !e.target.classList.contains("o"))) { e.preventDefault(); const b = a.ok === null && !run.done && run.mode !== "mock" ? $("#su") || $("#ck") || $("#nx") : $("#nx"); if (b && !b.disabled) b.click(); }
+  if (i >= 0 && a.ord && i < a.ord.length && a.ok === null) { $$(e.shiftKey ? ".xo" : ".o", app)[i].click(); $$(".o", app)[i].focus({ preventScroll: true }); return; }
+  if (e.key === "Enter" && !(e.target.tagName === "BUTTON" && !e.target.classList.contains("pick"))) { e.preventDefault(); const b = a.ok === null && !run.done && run.mode !== "mock" ? $("#su") || $("#ck") || $("#nx") : $("#nx"); if (b && !b.disabled) b.click(); }
 }
 
 // ---------- mock ----------
 function grid() {
   pend?.(); clock(); const mock = run.mode === "mock" && !run.done, none = run.qs.filter((a) => (mock ? a.pick === null : a.ok === null)).length, d = document.createElement("dialog"); d.className = "sheet";
-  d.innerHTML = `<h2>${none ? `${none} not answered` : "All answered"}</h2><div class="nums">${run.qs.map((a, i) => `<button data-i="${i}" class="${mock ? (a.pick !== null ? "d" : "") : a.ok === null ? "" : a.ok ? "r" : "w"}${i === run.i ? " on" : ""}${a.flag ? " f" : ""}" aria-label="Question ${i + 1}${mock ? (a.pick !== null ? ", answered" : "") : a.ok === null ? "" : a.ok ? ", right" : ", wrong"}${a.flag ? ", flagged" : ""}">${i + 1}</button>`).join("")}</div><div class="row"><button class="ch b2" id="bk">Go back</button>${run.done ? "" : `<button class="go ch" id="fin">${mock ? "Finish the mock" : "Finish"}</button>`}</div>`;
+  d.innerHTML = `<h2>${none ? `${none} not answered` : "All answered"}</h2><div class="nums">${run.qs.map((a, i) => `<button data-i="${i}" class="${mock ? (a.pick !== null ? "d" : "") : a.ok === null ? "" : a.ok ? "r" : "w"}${i === run.i ? " on" : ""}${a.flag ? " f" : ""}" aria-label="Question ${i + 1}${mock ? (a.pick !== null ? ", answered" : "") : a.ok === null ? "" : a.ok ? ", right" : ", wrong"}${a.flag ? ", flagged" : ""}">${i + 1}</button>`).join("")}</div><div class="row"><button class="ch b2" id="bk">Go back</button>${run.done ? "" : `<button class="go ch" id="fin">${mock ? "Finish the exam" : "Finish"}</button>`}</div>`;
   document.body.append(d); d.showModal(); d.onclose = () => d.remove();
   d.onclick = (e) => { const b = e.target.closest("button"); if (!b) return e.target === d && d.close(); d.close(); if (b.id === "fin") mock ? finishMock() : close1(); else if (b.dataset.i) { run.i = +b.dataset.i; save(); draw(); } };
 }
@@ -152,7 +153,7 @@ function result() {
   const sub = mock && topics.get(items.get(run.qs[0].id).topic).subject, lg = mock && !/^all/.test(run.test) && extra.sheet[sub];
   const best = mock ? Math.max(...events.filter((e) => e.kind === "mock" && e.test === run.test).map((e) => e.right / e.of)) : 0;
   page(`<main class="pg res"><section class="big"><div class="stage" aria-hidden="true"></div><h1>${right} of ${n}</h1><p>${mock ? `${mins(run.total - Math.max(0, run.left))} used. Best ${Math.round(best * 100)}%.` : right === n ? "Every one right." : `${n - right} to see again.`}</p>
-    <div class="row">${lg ? `<button class="go ch" id="lg">${esc(lg.longName)}</button><a class="ch b2" href="${run.back}">Done</a>` : `<a class="go ch" href="${run.back}">Done</a>`}${right < n ? `<button class="ch b2" id="again">Repeat these ${n - right}</button>` : ""}</div>
+    <div class="row">${lg ? `<button class="go ch" id="lg">${esc(lg.longName)}</button><a class="ch b2" href="${run.back}">Done</a>` : `<a class="go ch" href="${run.back}">Done</a>`}${right < n ? `<button class="ch b2" id="again">${n - right > 1 ? `Repeat these ${n - right}` : "Repeat it"}</button>` : ""}</div>
     <div class="bars">${Object.entries(by).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]).map(([t, [r, k]]) => `<a href="#/topic/${t}"><span>${esc(topics.get(t).title)}</span><i class="meter"><i style="width:${(r / k) * 100}%"></i></i><b>${r}/${k}</b></a>`).join("")}</div></section>
     <section class="rev">${run.qs.map((a, i) => { const q = items.get(a.id); return `<button class="ch rv ${a.ok ? "ok" : a.pick === null && !q.steps ? "" : "no"}" data-i="${i}"><b>${i + 1}</b><span>${text([].concat(q.stem)[0], calcQ(q))}</span></button>`; }).join("")}</section></main>`, { kind: "res" });
   // one topic: the camera flies to its house, the light goes on when the topic is strong now
@@ -176,7 +177,7 @@ function steps(q, a) {
     const box = $$(".in", app).pop(), typed = s.num !== undefined || (s.expected && !(s.expected.text && [].concat(s.expected.text).every((w) => w.length > 40))); let read = () => "";
     if (typed && c) { const m = mountInput({ root: box, placeholder: "Your answer" }); read = () => m.input.value; }
     else if (typed) { box.innerHTML = `<label class="num"><input inputmode="decimal" autocomplete="off" aria-label="Your answer"><span>${esc(s.unit || "")}</span></label>`; read = () => $("input", box).value; }
-    else box.innerHTML = `<p class="m">Write it first, on paper or on the pad.</p>`;
+    else box.innerHTML = `<p class="m">${subj(q) === "psych" ? "Write it on paper first." : "Write it first, on paper or on the pad."}</p>`;
     ft.innerHTML = ends(`<button class="go ch" id="ck">${typed ? "Check" : "Show the answer"}</button>`, lastQ, false); on("#nx", next);
     const go1 = () => { const v = read().trim(); let hit = null; if (v) hit = s.num !== undefined ? Math.abs(toNum(v) - s.num) <= 0.06 : typedHit(v, s.expected);   // words can be right in many ways, compare them yourself
       a.steps[at] = { typed: v, hit, pts: s.points.map(() => (hit === true ? 1 : 0)) }; clock(); save(); steps(q, a); $$(".part", app)[at].scrollIntoView({ block: "start" }); };

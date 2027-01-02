@@ -36,6 +36,8 @@ export function schedule(exams, free, fixed = null) {
 const order = (list, s) => list.findIndex((e) => e.s === s);
 // minutes for one topic: bigger topics and weak ones need more, strong ones only a short look
 export const minutes = (parts, p, lev) => Math.round(((6 + 6 * parts) * Math.min(1.35, Math.max(0.55, 1.6 - (p ?? [0.35, 0.6, 0.85][lev ?? 1])))) / 5) * 5 || 5;
+// a topic is done after enough answers. When most of them were wrong it comes back the next day, then five answers on that day are enough
+export const LOW = 0.6, settled = ({ before, today, need, p }) => { const low = p !== null && p < LOW; return { was: !low && before >= need, done: low ? today >= 5 : before + today >= need }; };
 // weak topics first, then the ones nobody has tried yet in the order of the class, the known ones last
 export const inOrder = (l) => l.map((t, i) => [t, t.p === null ? 1 : t.p < 0.7 ? 0 : 2, i]).sort((a, b) => a[1] - b[1] || (a[1] === 0 ? a[0].p - b[0].p : 0) || a[2] - b[2]).map((x) => x[0]);
 // minutes of a day. Today counts from now, so nobody gets three hours of work at ten in the evening

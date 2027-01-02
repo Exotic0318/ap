@@ -1,10 +1,12 @@
 // Pure sums over the event list.
 import { events, last, onEvent, kv, set } from "./store.js";
 import { core, extra, topics, items, byTopic, reached, houseOf, ext } from "./content.js";
-import { schedule, minutes, inOrder, freeOn } from "./planner.js";
+import { schedule, minutes, inOrder, freeOn, settled } from "./planner.js";
 const DAY = 864e5;
 export const day = (t = Date.now()) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 export const daysTo = (iso) => { const [y, m, d] = iso.split("-").map(Number); return Math.round((new Date(y, m - 1, d) - day()) / DAY); };
+// an exam counts as coming until 90 minutes after it began, so in the evening of an exam day every page already speaks of the next one
+export const ahead = (e) => { const n = e?.date ? daysTo(e.date) : -1; return n > 0 || (n === 0 && !(Date.now() > new Date(`${e.date}T${e.time || "23:59"}`).getTime() + 54e5)); };
 const GAPS = [1, 3, 7, 16, 35, 60];      // days until a skill comes back
 
 let cache = null; onEvent(() => (cache = null));
@@ -36,7 +38,7 @@ export function streak() {
   while (days.has(d)) { n++; d = day(d - DAY / 2); }
   return n;
 }
-export const nextTest = (subject) => core.events.filter((e) => e.date && daysTo(e.date) >= 0 && (!subject || e.subject === subject)).sort((a, b) => a.date.localeCompare(b.date))[0];
+export const nextTest = (subject) => core.events.filter((e) => ahead(e) && (!subject || e.subject === subject)).sort((a, b) => a.date.localeCompare(b.date))[0];
 
 export const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const SECS = { calc: 80, macro: 55, psych: 40 };
@@ -47,7 +49,7 @@ export function freshest(list) {
   return shuffle(list).sort((a, b) => age(a) - age(b) || (last.get(a.id)?.t || 0) - (last.get(b.id)?.t || 0));
 }
 export function today() {
-  const S = skills(), now = day(), near = core.events.filter((e) => (e.date ? daysTo(e.date) >= 0 && daysTo(e.date) <= 14 : true));
+  const S = skills(), now = day(), near = core.events.filter((e) => (e.date ? ahead(e) && daysTo(e.date) <= 14 : true));
   const want = [...topics.values()].filter((t) => reached(t) && byTopic.has(t.id)).map((t) => {
     const s = S.get(t.id); let w = s ? (s.due <= now ? 2 + Math.min(2, (now - s.due) / DAY / 7) : 0.15) + 1.5 * (1 - recent(s)) : 1;
     for (const e of near) if (e.ids.includes(t.id)) w += e.date ? 7 * (1 - daysTo(e.date) / 15) : 0.5;
@@ -73,7 +75,7 @@ export function today() {
 }
 // Very hard questions from every unit the class has reached. All classes together: 2 from each unit. One class: 20.
 // A class with an exam ahead gets only topics of that exam, so taught units that are not in it stay out.
-export const nextIds = (subject) => core.events.filter((x) => x.subject === subject && x.date && daysTo(x.date) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0]?.ids;
+export const nextIds = (subject) => core.events.filter((x) => x.subject === subject && ahead(x)).sort((a, b) => a.date.localeCompare(b.date))[0]?.ids;
 export function hardMix(subject) {
   const units = new Map(), ids = subject && nextIds(subject);
   for (const t of shuffle([...topics.values()])) { if (!reached(t) || (subject && t.subject !== subject) || (ids && !ids.includes(t.id))) continue; const l = freshest((byTopic.get(t.id) || []).filter((q) => q.type === "mcq" && q.level === 3)), k = t.subject + t.unit; if (l.length) units.set(k, [...(units.get(k) || []), l]); }
@@ -86,7 +88,7 @@ export function hardMix(subject) {
 }
 // "Soru çöz": what the next exam asks. Every topic gets a turn, weak and new ones first. Without an exam: everything reached so far.
 export function examMix(subject, n = 15) {
-  const e = core.events.filter((x) => x.subject === subject && x.date && daysTo(x.date) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0], ids = (e ? e.ids : [...topics.values()].filter((t) => t.subject === subject && reached(t)).map((t) => t.id)).filter((i) => byTopic.has(i));
+  const e = core.events.filter((x) => x.subject === subject && ahead(x)).sort((a, b) => a.date.localeCompare(b.date))[0], ids = (e ? e.ids : [...topics.values()].filter((t) => t.subject === subject && reached(t)).map((t) => t.id)).filter((i) => byTopic.has(i));
   const hs = [...new Set(shuffle(ids).map(houseOf))].map((h) => { const p = known(h.ids); return [h, p === null ? 0.5 : p]; }).sort((a, b) => a[1] - b[1]).map(([h]) => freshest(h.ids.filter((i) => ids.includes(i)).flatMap((i) => byTopic.get(i)).filter((q) => q.type === "mcq"))).filter((l) => l.length);
   const list = [], stems = new Set(); for (let i = 0; list.length < n && hs.some((l) => l[i]); i++) for (const l of hs) { const q = l[i]; if (q && list.length < n && !stems.has(String(q.stem))) { stems.add(String(q.stem)); list.push(q); } }
   return shuffle(list);
@@ -118,7 +120,7 @@ export function forPlan({ s, id, left, time, hs, eve, exam }) {
 }
 export function plan() {
   const now = day(), list = core.events.filter((e) => e.kind === "exam" && e.date && daysTo(e.date) >= 0 && daysTo(e.date) <= 14).map((e) => {
-    const left = daysTo(e.date), from = now - (14 - left) * DAY, hs = [...new Set(e.ids.filter((id) => topics.has(id)).map(houseOf))].map((h) => { const ids = h.ids.filter((i) => e.ids.includes(i)), need = ids.length > 1 ? Math.min(20, ids.length * 6) : 8; return { key: h.id, ids, item: { id: h.id, title: h.title }, was: asked(ids, from, now) >= need, done: asked(ids, from) >= need }; });
+    const left = daysTo(e.date), from = now - (14 - left) * DAY, hs = [...new Set(e.ids.filter((id) => topics.has(id)).map(houseOf))].map((h) => { const ids = h.ids.filter((i) => e.ids.includes(i)), need = ids.length > 1 ? Math.min(20, ids.length * 6) : 8; return { key: h.id, ids, item: { id: h.id, title: h.title }, ...settled({ before: asked(ids, from, now), today: asked(ids, now), need, p: known(ids, now) }) }; });
     return forPlan({ s: e.subject, id: e.id, left, time: e.time, hs, exam: { exam: e }, eve: [{ key: "mock-" + e.id, mock: e, min: 40, done: events.some((a) => a.kind === "mock" && a.test === e.id && a.t >= now) }, ...(core.sheets.includes(e.subject) ? [{ key: "sheet-" + e.subject, sheet: 1, min: 20, done: events.some((a) => a.kind === "lesson" && a.lesson === "sheet-" + e.subject && a.t >= now) }] : [])] });
   }).concat(ext.exams?.() || []);
   const mark = list.map((e) => e.id + e.left).sort().join() + JSON.stringify(kv.lev || {}), kept = kv.pd?.day === now && kv.pd.mark === mark ? kv.pd : null, hour = new Date().getHours() + new Date().getMinutes() / 60;

@@ -16,7 +16,7 @@ const MENU = [["#/", "sunset", "Today", "Bugün"], ["#/learn", "book-open", "Lea
 // Light is the default. The small button in the corner turns the evening colours on.
 export const dark = () => document.documentElement.dataset.theme === "dark";
 export function theme(v) { document.documentElement.dataset.theme = v; try { localStorage.setItem("ap-theme", v); } catch { /* only for this visit */ } tell(); }
-const tell = () => { const c = getComputedStyle(document.documentElement), v = (n) => c.getPropertyValue(n).trim(), top = v(kindNow === "sea" ? "--sea" : "--bg"); document.querySelector("meta[name=theme-color]").content = top; if (inside) parent.postMessage({ ap: kindNow || "page", dark: dark(), top, low: v("--pan") }, location.origin); };
+const tell = () => { const c = getComputedStyle(document.documentElement), v = (n) => c.getPropertyValue(n).trim(), top = v(kindNow === "sea" ? "--sea" : "--bg"); document.querySelector("meta[name=theme-color]").content = top; if (inside) parent.postMessage({ ap: kindNow || "page", dark: dark(), top, low: v(app.querySelector(".ft") ? "--pan" : "--bg") }, location.origin); };
 let kindNow = "";
 export function page(html, { menu = "", kind = "" } = {}) {
   clean.splice(0).forEach((f) => f()); $$("dialog").forEach((d) => d.remove());
@@ -28,7 +28,14 @@ export function page(html, { menu = "", kind = "" } = {}) {
   on("#th", (b) => { theme(dark() ? "light" : "dark"); b.innerHTML = icon(dark() ? "sun" : "moon"); });
   drawGraphs(app); scrollTo(0, 0);
 }
+// a long one page summary gets a row of its headings on top, a tap goes there
+export function jumps(root, after) {
+  const h = $$("h2", root); if (h.length < 3 || !after) return; const d = document.createElement("div"); d.className = "jmp"; d.setAttribute("role", "group"); d.setAttribute("aria-label", document.documentElement.lang === "tr" ? "Başlıklar" : "Headings");
+  h.forEach((x) => { const b = document.createElement("button"); b.className = "chip"; b.textContent = x.textContent; b.onclick = () => x.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" }); d.append(b); }); after.after(d);
+}
 export function on(sel, fn) { $$(sel, app).forEach((b) => b.addEventListener("click", (e) => fn(b, e))); }
-export function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.setAttribute("role", "status"); d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 3200); }
+export function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.setAttribute("role", "status"); d.textContent = t; document.body.append(d);
+  // it goes with the page it belongs to, so it never covers the buttons of the next one
+  const t0 = Date.now(), off = () => { if (Date.now() - t0 > 600) { d.remove(); removeEventListener("hashchange", off); } }; addEventListener("hashchange", off); setTimeout(() => { d.remove(); removeEventListener("hashchange", off); }, 3200); }
 export const mins = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export const dateText = (iso) => new Date(iso + "T12:00").toLocaleDateString(loc(), { weekday: "long", day: "numeric", month: "long" });

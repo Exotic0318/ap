@@ -38,6 +38,8 @@ export async function start() {
     try { const b = JSON.parse(localStorage.getItem(BACK)) || {}; (b.events || []).forEach(take); Object.assign(kv, b.kv); } catch { /* first visit */ }
   }
   try { const f = JSON.parse(localStorage.getItem(FAST)); if (f) { merge(f.ev || []); fast.ev = f.ev || []; for (const k of ["run", "mock"]) if (f[k] !== undefined) { fast[k] = f[k]; kv[k] = f[k]; } } } catch { /* nothing to add */ }
+  // a broken or half saved round is dropped, it must never stop the page
+  for (const k of ["run", "mock"]) { const r = kv[k]; if (!r) continue; if (!Array.isArray(r.qs) || !r.qs.length) kv[k] = null; else if (!r.qs[r.i]) r.i = 0; }
   if (!kv.device) set("device", crypto.randomUUID ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10));
   navigator.storage?.persist?.();
 }
